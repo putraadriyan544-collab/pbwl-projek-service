@@ -50,6 +50,15 @@ class Struk extends Model
         'alasan_hapus',
     ];
 
+    protected static function booted(): void
+    {
+        static::creating(function (Struk $struk) {
+            if (empty($struk->tanggal_masuk)) {
+                $struk->tanggal_masuk = now();
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

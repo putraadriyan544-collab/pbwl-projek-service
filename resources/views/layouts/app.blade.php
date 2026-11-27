@@ -48,6 +48,10 @@
                         Dashboard
                     </a>
 
+                    <a href="{{ route('struk.index') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('struk.*') && !request()->routeIs('struk.terhapus') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
+                        Data Struk Service
+                    </a>
+
                     @if(auth()->user()->isAdmin() || auth()->user()->isTeknisi())
                     <a href="{{ route('sparepart.index') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('sparepart.*') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
                         Sparepart & Stok
@@ -55,8 +59,14 @@
                     @endif
 
                     @if(auth()->user()->isAdmin())
+                    <a href="{{ route('struk.create') }}" class="px-3 py-2 rounded-md text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm">
+                        + Terima Unit
+                    </a>
                     <a href="{{ route('akun.index') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('akun.*') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
                         Kelola Akun
+                    </a>
+                    <a href="{{ route('struk.terhapus') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('struk.terhapus') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
+                        Struk Terhapus
                     </a>
                     <a href="{{ route('master.pengaturan') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('master.*') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
                         Pengaturan
@@ -109,9 +119,26 @@
             <a href="{{ route('dashboard') }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100">
                 Dashboard
             </a>
+            <a href="{{ route('struk.index') }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100">
+                Data Struk Service
+            </a>
+            @if(auth()->user()->isAdmin() || auth()->user()->isTeknisi())
+            <a href="{{ route('sparepart.index') }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100">
+                Sparepart & Stok
+            </a>
+            @endif
             @if(auth()->user()->isAdmin())
+            <a href="{{ route('struk.create') }}" class="block px-3 py-2 rounded-md text-base font-medium text-emerald-700 font-semibold hover:bg-emerald-50">
+                + Terima Unit Baru
+            </a>
             <a href="{{ route('akun.index') }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100">
                 Kelola Akun
+            </a>
+            <a href="{{ route('struk.terhapus') }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100">
+                Struk Terhapus
+            </a>
+            <a href="{{ route('master.pengaturan') }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100">
+                Pengaturan
             </a>
             @endif
             <a href="{{ route('password.ganti') }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100">

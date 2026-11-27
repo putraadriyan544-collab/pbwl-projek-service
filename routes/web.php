@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\MasterDataController;
 use App\Http\Controllers\SparepartController;
+use App\Http\Controllers\StrukController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -33,8 +34,13 @@ Route::middleware(['auth', 'role'])->group(function () {
         Route::resource('sparepart', SparepartController::class);
         Route::post('/sparepart/{sparepart}/stok', [SparepartController::class, 'penyesuaianStok'])->name('sparepart.stok');
 
+        // Modul 3: Penerimaan Unit & Struk Service
+        Route::get('/struk/{struk}/cetak', [StrukController::class, 'cetak'])->name('struk.cetak');
+        Route::resource('struk', StrukController::class);
+
         // Modul 3 & Modul 6: Admin Only - Manajemen Akun & Pengaturan Sistem
         Route::middleware('role:admin')->group(function () {
+            Route::get('/struk-terhapus', [StrukController::class, 'terhapus'])->name('struk.terhapus');
             Route::resource('akun', AkunController::class);
 
             // Master Data & Pengaturan
