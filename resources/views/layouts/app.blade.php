@@ -48,9 +48,18 @@
                         Dashboard
                     </a>
 
+                    @if(auth()->user()->isAdmin() || auth()->user()->isTeknisi())
+                    <a href="{{ route('sparepart.index') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('sparepart.*') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
+                        Sparepart & Stok
+                    </a>
+                    @endif
+
                     @if(auth()->user()->isAdmin())
                     <a href="{{ route('akun.index') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('akun.*') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
                         Kelola Akun
+                    </a>
+                    <a href="{{ route('master.pengaturan') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('master.*') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
+                        Pengaturan
                     </a>
                     @endif
 

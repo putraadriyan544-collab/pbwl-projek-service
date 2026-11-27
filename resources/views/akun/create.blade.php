@@ -7,7 +7,7 @@
         <p class="text-sm text-gray-500">Tambahkan akun untuk Admin, Teknisi, atau Pelanggan.</p>
     </div>
 
-    <!-- Modul 3: Blade Form dengan @csrf, old(), @error -->
+    <!-- Modul 3: Blade Form FormRequest, old(), error directives -->
     <form method="POST" action="{{ route('akun.store') }}" class="space-y-4">
         @csrf
 

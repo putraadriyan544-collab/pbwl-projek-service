@@ -31,7 +31,11 @@ class Tahap2AuthRoleAkunTest extends TestCase
         ]);
 
         $response->assertRedirect('/dashboard');
-        $this->assertAuthenticatedAs(Akun::where('username', 'owner@service.test')->first());
+        $admin = Akun::where('username', 'owner@service.test')->first();
+        $this->assertAuthenticatedAs($admin);
+
+        // Pastikan tidak ada rehash otomatis saat login yang mengubah password (Bagian 12)
+        $this->assertSame('password', $admin->password);
     }
 
     public function test_login_fails_with_wrong_password(): void
