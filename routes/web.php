@@ -3,9 +3,13 @@
 use App\Http\Controllers\AkunController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DiagnosaController;
 use App\Http\Controllers\MasterDataController;
+use App\Http\Controllers\PembayaranController;
+use App\Http\Controllers\PersetujuanController;
 use App\Http\Controllers\SparepartController;
 use App\Http\Controllers\StrukController;
+use App\Http\Controllers\WorkflowController;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Route;
 
@@ -37,6 +41,21 @@ Route::middleware(['auth', 'role'])->group(function () {
         // Modul 3: Penerimaan Unit & Struk Service
         Route::get('/struk/{struk}/cetak', [StrukController::class, 'cetak'])->name('struk.cetak');
         Route::resource('struk', StrukController::class);
+
+        // Tahap 5: Diagnosa, Persetujuan, DP, & Alur Workflow
+        Route::get('/struk/{struk}/diagnosa', [DiagnosaController::class, 'create'])->name('diagnosa.create');
+        Route::post('/struk/{struk}/diagnosa', [DiagnosaController::class, 'store'])->name('diagnosa.store');
+        Route::get('/struk/{struk}/diagnosa-tambahan', [DiagnosaController::class, 'tambahanCreate'])->name('diagnosa.tambahan.create');
+        Route::post('/struk/{struk}/diagnosa-tambahan', [DiagnosaController::class, 'tambahanStore'])->name('diagnosa.tambahan.store');
+
+        Route::get('/struk/{struk}/persetujuan', [PersetujuanController::class, 'show'])->name('persetujuan.show');
+        Route::post('/struk/{struk}/persetujuan', [PersetujuanController::class, 'store'])->name('persetujuan.store');
+
+        Route::post('/struk/{struk}/pembayaran-dp', [PembayaranController::class, 'storeDp'])->name('pembayaran.dp.store');
+
+        Route::post('/struk/{struk}/tahapan', [WorkflowController::class, 'ubahTahapan'])->name('workflow.tahapan');
+        Route::post('/struk/{struk}/status', [WorkflowController::class, 'ubahStatus'])->name('workflow.status');
+        Route::post('/struk/{struk}/kerumitan', [WorkflowController::class, 'tetapkanKerumitan'])->name('workflow.kerumitan');
 
         // Modul 3 & Modul 6: Admin Only - Manajemen Akun & Pengaturan Sistem
         Route::middleware('role:admin')->group(function () {

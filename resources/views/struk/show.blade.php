@@ -40,28 +40,260 @@
         </div>
     </div>
 
-    <!-- Status Bar -->
-    <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm flex flex-wrap items-center justify-between gap-4">
-        <div class="flex items-center space-x-3">
-            <span class="text-xs uppercase font-semibold text-gray-400">Tahapan Saat Ini:</span>
-            <span class="inline-flex items-center px-3 py-1 rounded-full text-sm font-bold
-                @if(in_array($struk->tahapan, ['selesai'])) bg-emerald-100 text-emerald-800
-                @elseif(in_array($struk->tahapan, ['dibatalkan', 'tidak_dapat_diperbaiki'])) bg-red-100 text-red-800
-                @elseif($struk->tahapan === 'menunggu_persetujuan') bg-amber-100 text-amber-800
-                @else bg-blue-100 text-blue-800 @endif">
-                {{ ucfirst(str_replace('_', ' ', $struk->tahapan)) }}
-            </span>
-        </div>
-        <div class="flex items-center space-x-3">
-            <span class="text-xs uppercase font-semibold text-gray-400">Status Pengerjaan:</span>
-            <span class="text-sm font-medium text-gray-800">{{ ucfirst(str_replace('_', ' ', $struk->status_pengerjaan)) }}</span>
-        </div>
-        <div class="text-xs text-gray-500">
-            Diterima: <span class="font-medium text-gray-700">{{ $struk->tanggal_masuk?->format('d F Y H:i') }} WIB</span>
+    <!-- Stepper Alur Tahapan Pengerjaan (Bagian 5) -->
+    <div class="bg-white p-4 rounded-xl border border-gray-200 shadow-sm overflow-x-auto">
+        @php
+            $flow = ['penerimaan', 'diagnosa', 'menunggu_persetujuan', 'perbaikan', 'quality_control', 'penyerahan', 'selesai'];
+            $currentIndex = array_search($struk->tahapan, $flow);
+        @endphp
+        <div class="flex items-center min-w-[700px] justify-between text-xs">
+            @foreach($flow as $idx => $step)
+            <div class="flex items-center {{ !$loop->last ? 'flex-1' : '' }}">
+                <div class="flex items-center space-x-1.5">
+                    <span class="w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs
+                        @if($struk->tahapan === $step) bg-emerald-600 text-white ring-4 ring-emerald-100
+                        @elseif($currentIndex !== false && $idx < $currentIndex) bg-emerald-100 text-emerald-800
+                        @else bg-gray-100 text-gray-400 @endif">
+                        {{ $idx + 1 }}
+                    </span>
+                    <span class="font-medium {{ $struk->tahapan === $step ? 'text-emerald-700 font-bold' : 'text-gray-500' }}">
+                        {{ ucfirst(str_replace('_', ' ', $step)) }}
+                    </span>
+                </div>
+                @if(!$loop->last)
+                <div class="flex-1 h-0.5 mx-2 {{ $currentIndex !== false && $idx < $currentIndex ? 'bg-emerald-300' : 'bg-gray-200' }}"></div>
+                @endif
+            </div>
+            @endforeach
         </div>
     </div>
 
-    <!-- Grid Detail Info -->
+    <!-- Toolbar Aksi Dinamis Sesuai Tahapan & Role -->
+    <div class="bg-emerald-50 border border-emerald-200 p-4 rounded-xl shadow-sm flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center space-x-2">
+            <span class="text-xs font-semibold text-emerald-900 uppercase">Aksi Tahap {{ ucfirst(str_replace('_', ' ', $struk->tahapan)) }}:</span>
+            <span class="text-xs text-emerald-700">Status Pengerjaan: <strong>{{ ucfirst($struk->status_pengerjaan) }}</strong></span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            <!-- Teknisi Yang Bertugas -->
+            @if(auth()->user()->isTeknisi() && (int)$struk->id_teknisi === (int)auth()->id() || auth()->user()->isAdmin())
+                @if(in_array($struk->tahapan, ['penerimaan', 'diagnosa']))
+                <a href="{{ route('diagnosa.create', $struk) }}" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                    &rarr; Isi / Edit Diagnosa Primer
+                </a>
+                @endif
+
+                @if($struk->tahapan === 'perbaikan')
+                <a href="{{ route('diagnosa.tambahan.create', $struk) }}" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                    + Temuan Diagnosa Tambahan
+                </a>
+                <form method="POST" action="{{ route('workflow.tahapan', $struk) }}" class="inline">
+                    @csrf
+                    <input type="hidden" name="target_tahapan" value="quality_control">
+                    <input type="hidden" name="alasan" value="Perbaikan selesai, lanjut ke tahap Quality Control (QC).">
+                    <button type="submit" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                        &rarr; Selesai Perbaikan &amp; Masuk QC
+                    </button>
+                </form>
+                @endif
+
+                @if($struk->tahapan === 'quality_control')
+                <form method="POST" action="{{ route('workflow.tahapan', $struk) }}" class="inline">
+                    @csrf
+                    <input type="hidden" name="target_tahapan" value="penyerahan">
+                    <input type="hidden" name="alasan" value="Lolos Quality Control (QC). Siap untuk penyerahan unit.">
+                    <button type="submit" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                        &check; Lolos QC (Siap Penyerahan)
+                    </button>
+                </form>
+                <form method="POST" action="{{ route('workflow.tahapan', $struk) }}" class="inline">
+                    @csrf
+                    <input type="hidden" name="target_tahapan" value="perbaikan">
+                    <input type="hidden" name="alasan" value="Gagal Quality Control (QC). Dikembalikan ke teknisi untuk perbaikan ulang.">
+                    <button type="submit" class="px-3 py-1.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                        &times; Gagal QC (Kembali ke Perbaikan)
+                    </button>
+                </form>
+                @endif
+            @endif
+
+            <!-- Persetujuan Pelanggan / Admin -->
+            @if($struk->tahapan === 'menunggu_persetujuan')
+                @if(auth()->user()->isPelanggan() || auth()->user()->isAdmin())
+                <a href="{{ route('persetujuan.show', $struk) }}" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg transition shadow-sm animate-pulse">
+                    &rarr; Tinjau &amp; Beri Persetujuan Biaya
+                </a>
+                @endif
+            @endif
+
+            <!-- Admin DP & Kerumitan -->
+            @if(auth()->user()->isAdmin())
+                @if($struk->wajib_dp)
+                <button type="button" onclick="document.getElementById('modal-pembayaran-dp').classList.remove('hidden')" class="px-3 py-1.5 bg-blue-50 border border-blue-300 text-blue-800 hover:bg-blue-100 text-xs font-bold rounded-lg transition">
+                    + Catat Pembayaran DP
+                </button>
+                @endif
+
+                <button type="button" onclick="document.getElementById('modal-kerumitan').classList.remove('hidden')" class="px-3 py-1.5 bg-purple-50 border border-purple-300 text-purple-800 hover:bg-purple-100 text-xs font-bold rounded-lg transition">
+                    Tetapkan Kerumitan Definitif
+                </button>
+
+                @if($struk->tahapan === 'penyerahan')
+                <form method="POST" action="{{ route('workflow.tahapan', $struk) }}" class="inline">
+                    @csrf
+                    <input type="hidden" name="target_tahapan" value="selesai">
+                    <input type="hidden" name="alasan" value="Unit telah diserahkan dan selesai.">
+                    <button type="submit" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg transition shadow-sm">
+                        &check; Selesaikan Service
+                    </button>
+                </form>
+                @endif
+            @endif
+        </div>
+    </div>
+
+    <!-- Diagnosa & Sparepart Box (Jika Ada) -->
+    @if($struk->diagnosa || $struk->sparepartDiagnosa->count() > 0 || $struk->risikoUnit->count() > 0)
+    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
+        <h2 class="text-base font-bold text-gray-900 border-b border-gray-100 pb-2 flex items-center justify-between">
+            <span>Hasil Diagnosa &amp; Estimasi Kerusakan</span>
+            @if($struk->id_kerumitan)
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-800">
+                Kerumitan Definitif: {{ $struk->kerumitan->nama ?? 'Standar' }} (Tarif Rp{{ number_format($struk->tarif, 0, ',', '.') }})
+            </span>
+            @elseif($struk->id_kerumitan_usulan)
+            <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-gray-100 text-gray-700">
+                Usulan Kerumitan: {{ $struk->kerumitanUsulan->nama ?? 'Standar' }}
+            </span>
+            @endif
+        </h2>
+
+        @if($struk->diagnosa)
+        <div class="text-sm">
+            <span class="text-xs font-semibold uppercase text-gray-400 block">Diagnosa Kerusakan:</span>
+            <p class="text-gray-800 font-medium mt-0.5">{{ $struk->diagnosa->hasil_diagnosa }}</p>
+            @if($struk->diagnosa->catatan_kondisi)
+            <p class="text-xs text-gray-500 mt-1 italic">Catatan Fisik: {{ $struk->diagnosa->catatan_kondisi }}</p>
+            @endif
+        </div>
+        @endif
+
+        @if($struk->sparepartDiagnosa->count() > 0)
+        <div>
+            <span class="text-xs font-semibold uppercase text-gray-400 block mb-1">Daftar Kebutuhan Sparepart:</span>
+            <div class="overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200 text-xs">
+                    <thead class="bg-gray-50 text-gray-500">
+                        <tr>
+                            <th class="px-3 py-2 text-left">Nama Sparepart</th>
+                            <th class="px-3 py-2 text-center">Jumlah</th>
+                            <th class="px-3 py-2 text-right">Harga Satuan</th>
+                            <th class="px-3 py-2 text-right">Subtotal</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        @foreach($struk->sparepartDiagnosa as $spd)
+                        <tr>
+                            <td class="px-3 py-2 font-medium text-gray-900">{{ $spd->sparepart->nama_sparepart }}</td>
+                            <td class="px-3 py-2 text-center">{{ $spd->jumlah }}</td>
+                            <td class="px-3 py-2 text-right">Rp{{ number_format($spd->harga_jual, 0, ',', '.') }}</td>
+                            <td class="px-3 py-2 text-right font-bold text-gray-800">Rp{{ number_format($spd->harga_jual * $spd->jumlah, 0, ',', '.') }}</td>
+                        </tr>
+                        @endforeach
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        @endif
+
+        @if($struk->risikoUnit->count() > 0)
+        <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-1">
+            <span class="text-xs font-bold text-amber-900 block">Kondisi Unit Berisiko (KU):</span>
+            @foreach($struk->risikoUnit as $ku)
+            <div class="text-xs text-amber-800 flex justify-between">
+                <span>&bull; {{ $ku->bagian }}: {{ $ku->keterangan_risiko }}</span>
+                <span class="font-bold">Cadangan: Rp{{ number_format($ku->harga_jual * $ku->jumlah, 0, ',', '.') }}</span>
+            </div>
+            @endforeach
+        </div>
+        @endif
+    </div>
+    @endif
+
+    <!-- Status DP & Persetujuan Biaya -->
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <!-- Status Persetujuan -->
+        <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-3">
+            <div class="flex justify-between items-center border-b border-gray-100 pb-2">
+                <h2 class="text-base font-bold text-gray-900">Status Persetujuan Biaya</h2>
+                @php
+                    $persetujuanTerakhir = $struk->persetujuan()->latest('versi')->first();
+                @endphp
+                @if($persetujuanTerakhir)
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold
+                    {{ $persetujuanTerakhir->keputusan === 'setuju' ? 'bg-emerald-100 text-emerald-800' : ($persetujuanTerakhir->keputusan === 'tolak' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-800') }}">
+                    Versi {{ $persetujuanTerakhir->versi }}: {{ strtoupper($persetujuanTerakhir->keputusan) }}
+                </span>
+                @endif
+            </div>
+
+            @if($persetujuanTerakhir)
+            <dl class="grid grid-cols-3 gap-2 text-xs">
+                <dt class="text-gray-500">Estimasi Tanpa KU</dt>
+                <dd class="col-span-2 font-bold text-gray-900 text-sm">Rp{{ number_format($persetujuanTerakhir->estimasi_tanpa_ku, 0, ',', '.') }}</dd>
+
+                <dt class="text-gray-500">Estimasi Dengan KU</dt>
+                <dd class="col-span-2 font-medium text-amber-800">Rp{{ number_format($persetujuanTerakhir->estimasi_dengan_ku, 0, ',', '.') }}</dd>
+
+                <dt class="text-gray-500">Cara Persetujuan</dt>
+                <dd class="col-span-2 text-gray-700">{{ ucfirst(str_replace('_', ' ', $persetujuanTerakhir->cara)) }}</dd>
+            </dl>
+            <div class="pt-2">
+                <a href="{{ route('persetujuan.show', $struk) }}" class="text-xs font-semibold text-emerald-600 hover:underline">
+                    &rarr; Lihat Rincian Persetujuan Lengkap
+                </a>
+            </div>
+            @else
+            <p class="text-xs text-gray-400">Belum ada pengajuan persetujuan aktif.</p>
+            @endif
+        </div>
+
+        <!-- Status Uang Muka (DP) -->
+        <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-3">
+            @php
+                $totalDp = (int) $struk->pembayaran()->where('jenis', 'dp')->sum('jumlah');
+                $isDpLunas = !$struk->wajib_dp || ($totalDp >= $struk->nominal_dp_diminta);
+            @endphp
+            <div class="flex justify-between items-center border-b border-gray-100 pb-2">
+                <h2 class="text-base font-bold text-gray-900">Ketentuan DP</h2>
+                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold
+                    {{ $isDpLunas ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800' }}">
+                    {{ $isDpLunas ? 'DP LUNAS / TERPENUHI' : 'DP KURANG' }}
+                </span>
+            </div>
+
+            <dl class="grid grid-cols-3 gap-2 text-xs">
+                <dt class="text-gray-500">Wajib DP</dt>
+                <dd class="col-span-2 font-medium text-gray-900">{{ $struk->wajib_dp ? 'Ya' : 'Tidak Wajib' }}</dd>
+
+                @if($struk->wajib_dp)
+                <dt class="text-gray-500">DP Diminta</dt>
+                <dd class="col-span-2 font-bold text-gray-900">Rp{{ number_format($struk->nominal_dp_diminta, 0, ',', '.') }}</dd>
+
+                <dt class="text-gray-500">DP Terbayar</dt>
+                <dd class="col-span-2 font-bold text-emerald-700">Rp{{ number_format($totalDp, 0, ',', '.') }}</dd>
+
+                @if(!$isDpLunas)
+                <dt class="text-gray-500">Kekurangan DP</dt>
+                <dd class="col-span-2 font-bold text-red-600">Rp{{ number_format($struk->nominal_dp_diminta - $totalDp, 0, ',', '.') }}</dd>
+                @endif
+                @endif
+            </dl>
+        </div>
+    </div>
+
+    <!-- Grid Detail Info Unit & Pelanggan -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Info Barang & Keluhan -->
         <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
@@ -101,53 +333,9 @@
                 <dd class="col-span-2 text-gray-800">{{ $struk->admin->nama_pengguna ?? '-' }}</dd>
             </dl>
         </div>
-
-        <!-- Info Estimasi & Biaya -->
-        <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
-            <h2 class="text-base font-bold text-gray-900 border-b border-gray-100 pb-2">Estimasi &amp; Kesepakatan Biaya</h2>
-            <dl class="grid grid-cols-3 gap-2 text-sm">
-                <dt class="text-gray-500">Perkiraan Biaya</dt>
-                <dd class="col-span-2 font-bold text-gray-900 text-base">Rp{{ number_format($struk->perkiraan_biaya, 0, ',', '.') }}</dd>
-
-                <dt class="text-gray-500">Kesepakatan DP</dt>
-                <dd class="col-span-2">
-                    @if($struk->wajib_dp)
-                        <span class="text-amber-700 font-semibold">Wajib DP: Rp{{ number_format($struk->nominal_dp_diminta, 0, ',', '.') }}</span>
-                    @else
-                        <span class="text-gray-600">Tidak wajib DP</span>
-                    @endif
-                </dd>
-
-                <dt class="text-gray-500">Biaya Diagnosa</dt>
-                <dd class="col-span-2 text-gray-800">{{ $struk->persen_biaya_diagnosa }}% (bila batal setelah disetujui)</dd>
-
-                <dt class="text-gray-500">Estimasi Diagnosa</dt>
-                <dd class="col-span-2 text-gray-800">{{ $struk->estimasi_tanggal_diagnosa?->format('d/m/Y') ?? '-' }}</dd>
-
-                <dt class="text-gray-500">Estimasi Waktu</dt>
-                <dd class="col-span-2 text-gray-800">{{ $struk->estimasi_waktu_perbaikan ?? '-' }}</dd>
-            </dl>
-        </div>
-
-        <!-- Info Garansi & Ketentuan -->
-        <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
-            <h2 class="text-base font-bold text-gray-900 border-b border-gray-100 pb-2">Garansi &amp; Pengambilan</h2>
-            <dl class="grid grid-cols-3 gap-2 text-sm">
-                <dt class="text-gray-500">Masa Garansi</dt>
-                <dd class="col-span-2 font-medium text-gray-900">
-                    {{ $struk->lama_garansi_hari > 0 ? $struk->lama_garansi_hari . ' Hari' : 'Tanpa Garansi' }}
-                </dd>
-
-                <dt class="text-gray-500">Ket. Garansi</dt>
-                <dd class="col-span-2 text-gray-800">{{ $struk->keterangan_garansi ?? '-' }}</dd>
-
-                <dt class="text-gray-500">Ketentuan Ambil</dt>
-                <dd class="col-span-2 text-xs text-gray-600">{{ $struk->ketentuan_pengambilan ?? '-' }}</dd>
-            </dl>
-        </div>
     </div>
 
-    <!-- Riwayat Aktivitas -->
+    <!-- Riwayat Aktivitas & Audit Log -->
     <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
         <h2 class="text-base font-bold text-gray-900 border-b border-gray-100 pb-2">Riwayat Aktivitas &amp; Log</h2>
         <div class="flow-root">
@@ -187,6 +375,63 @@
     </div>
 </div>
 
+<!-- Modal Pembayaran DP (Admin) -->
+@if(auth()->user()->isAdmin())
+<div id="modal-pembayaran-dp" class="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <h3 class="text-lg font-bold text-gray-900">Catat Pembayaran Uang Muka (DP)</h3>
+        <form method="POST" action="{{ route('pembayaran.dp.store', $struk) }}" class="space-y-4">
+            @csrf
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Nominal Pembayaran DP (Rp) <span class="text-red-500">*</span></label>
+                <input type="number" name="jumlah" value="{{ max(0, $struk->nominal_dp_diminta - $totalDp) }}" min="1" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Metode Pembayaran <span class="text-red-500">*</span></label>
+                <select name="metode" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    <option value="tunai">Tunai / Cash</option>
+                    <option value="transfer">Transfer Bank</option>
+                    <option value="qris">QRIS</option>
+                </select>
+            </div>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Catatan</label>
+                <input type="text" name="catatan" placeholder="Catatan pembayaran DP..." class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+            </div>
+            <div class="flex justify-end space-x-2 pt-2">
+                <button type="button" onclick="document.getElementById('modal-pembayaran-dp').classList.add('hidden')" class="px-4 py-2 bg-gray-100 rounded-lg text-sm">Batal</button>
+                <button type="submit" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg text-sm">Simpan DP</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Tetapkan Kerumitan Definitif (Admin) -->
+<div id="modal-kerumitan" class="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50 flex items-center justify-center p-4 hidden">
+    <div class="bg-white rounded-xl max-w-md w-full p-6 shadow-xl space-y-4">
+        <h3 class="text-lg font-bold text-gray-900">Tetapkan Kerumitan Definitif</h3>
+        <p class="text-xs text-gray-500">Admin menetapkan tarif dan bagi hasil definitif untuk struk ini.</p>
+        <form method="POST" action="{{ route('workflow.kerumitan', $struk) }}" class="space-y-4">
+            @csrf
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-1">Pilih Tingkat Kerumitan <span class="text-red-500">*</span></label>
+                <select name="id_kerumitan" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    @foreach(\App\Models\TingkatKerumitan::all() as $tk)
+                        <option value="{{ $tk->id }}" {{ $struk->id_kerumitan == $tk->id ? 'selected' : '' }}>
+                            {{ $tk->nama }} - Tarif Rp{{ number_format($tk->tarif, 0, ',', '.') }} (Jasa Teknisi {{ $tk->persentase_jasa }}%)
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="flex justify-end space-x-2 pt-2">
+                <button type="button" onclick="document.getElementById('modal-kerumitan').classList.add('hidden')" class="px-4 py-2 bg-gray-100 rounded-lg text-sm">Batal</button>
+                <button type="submit" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white font-semibold rounded-lg text-sm">Tetapkan Kerumitan</button>
+            </div>
+        </form>
+    </div>
+</div>
+@endif
+
 <!-- Modal Hapus Struk Salah Input -->
 @if(auth()->user()->isAdmin() && $struk->tahapan === 'penerimaan')
 <div id="modal-hapus-struk" class="fixed inset-0 z-50 overflow-y-auto bg-black bg-opacity-50 flex items-center justify-center p-4 hidden">
@@ -199,7 +444,7 @@
         </div>
 
         <p class="text-xs text-gray-600">
-            Penghapusan (soft delete) hanya diizinkan untuk struk yang salah input pada tahap penerimaan yang belum memiliki aktivitas lanjutan (diagnosa, persetujuan non-otomatis, pembayaran/DP, sparepart, atau laporan kerusakan).
+            Penghapusan (soft delete) hanya diizinkan untuk struk yang salah input pada tahap penerimaan yang belum memiliki aktivitas lanjutan.
         </p>
 
         <form method="POST" action="{{ route('struk.destroy', $struk) }}" class="space-y-4">
