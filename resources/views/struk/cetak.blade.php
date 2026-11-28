@@ -118,7 +118,7 @@
                 <div>
                     <span class="text-gray-500">Kesepakatan Uang Muka (DP):</span>
                     <div class="font-semibold {{ $struk->wajib_dp ? 'text-amber-800' : 'text-gray-700' }}">
-                        {{ $struk->wajib_dp ? 'Wajib DP: Rp' . number_format($struk->nominal_dp_diminta, 0, ',', '.') : 'Tidak Wajib DP' }}
+                        {{ $struk->wajib_dp ? 'Wajib DP: Rp' . number_format($struk->nominal_dp_diminta ?? $struk->nominal_dp, 0, ',', '.') : 'Tidak Wajib DP' }}
                     </div>
                 </div>
                 <div>
@@ -129,6 +129,18 @@
                     <span class="text-gray-500">Estimasi Waktu Pengerjaan:</span>
                     <div class="text-gray-800">{{ $struk->estimasi_waktu_perbaikan ?? '-' }}</div>
                 </div>
+                @if($struk->tahapan === 'selesai' && $struk->total_yang_harus_dibayar_snap > 0)
+                <div class="col-span-2 bg-emerald-50 border border-emerald-200 rounded p-2.5 text-xs text-emerald-900 grid grid-cols-2 gap-2 mt-1">
+                    <div>
+                        <span class="text-emerald-700 font-semibold block">Total Tagihan Final (Snapshot):</span>
+                        <span class="text-sm font-bold text-emerald-900">Rp{{ number_format($struk->total_yang_harus_dibayar_snap, 0, ',', '.') }}</span>
+                    </div>
+                    <div>
+                        <span class="text-emerald-700 font-semibold block">Status Pembayaran:</span>
+                        <span class="font-bold text-emerald-800">LUNAS / SELESAI</span>
+                    </div>
+                </div>
+                @endif
                 @if($struk->jenis_service === 'berat')
                 <div class="col-span-2 text-[11px] text-gray-600 bg-gray-50 p-2 rounded">
                     * Persentase Biaya Diagnosa: <strong>{{ $struk->persen_biaya_diagnosa }}%</strong>. Dikenakan bila service berat dibatalkan pelanggan setelah persetujuan diagnosa.
@@ -161,7 +173,7 @@
             </div>
             <div>
                 <p class="text-gray-500 mb-12">Penerima / Teknisi Toko,</p>
-                <p class="font-bold text-gray-900 border-t border-gray-400 inline-block px-8 pt-1">{{ $struk->teknisi->nama_pengguna }}</p>
+                <p class="font-bold text-gray-900 border-t border-gray-400 inline-block px-8 pt-1">{{ $struk->teknisi?->nama_pengguna ?? ($struk->admin?->nama_pengguna ?? 'Penerima Toko') }}</p>
             </div>
         </div>
     </div>

@@ -2,6 +2,8 @@
 
 @section('content')
 <div class="space-y-6">
+    @include('master._nav')
+
     <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-200">
         <h1 class="text-2xl font-bold text-gray-900">Master Tingkat Kerumitan</h1>
         <p class="text-sm text-gray-500">Atur tarif dasar (minimum charge) dan persentase jasa perbaikan untuk tiap tingkat kerumitan.</p>

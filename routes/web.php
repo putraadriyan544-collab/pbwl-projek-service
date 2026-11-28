@@ -3,11 +3,15 @@
 use App\Http\Controllers\AkunController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DamageReportController;
 use App\Http\Controllers\DiagnosaController;
 use App\Http\Controllers\MasterDataController;
 use App\Http\Controllers\PembayaranController;
 use App\Http\Controllers\PersetujuanController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\SettlementController;
 use App\Http\Controllers\SparepartController;
+use App\Http\Controllers\StockIssueController;
 use App\Http\Controllers\StrukController;
 use App\Http\Controllers\WorkflowController;
 use Illuminate\Support\Facades\Auth;
@@ -57,8 +61,32 @@ Route::middleware(['auth', 'role'])->group(function () {
         Route::post('/struk/{struk}/status', [WorkflowController::class, 'ubahStatus'])->name('workflow.status');
         Route::post('/struk/{struk}/kerumitan', [WorkflowController::class, 'tetapkanKerumitan'])->name('workflow.kerumitan');
 
+        // Tahap 6: Pengeluaran Stok Sparepart & Laporan Kerusakan
+        Route::post('/struk/{struk}/sparepart-diagnosa/{sparepartDiagnosa}/keluarkan', [StockIssueController::class, 'keluarkanDiagnosa'])->name('stok.diagnosa.keluarkan');
+        Route::post('/struk/{struk}/sparepart-diagnosa/{sparepartDiagnosa}/kembalikan', [StockIssueController::class, 'kembalikanDiagnosa'])->name('stok.diagnosa.kembalikan');
+        Route::post('/struk/{struk}/sparepart-luar-diagnosa/{penggunaan}/keluarkan', [StockIssueController::class, 'keluarkanLuarDiagnosa'])->name('stok.luar_diagnosa.keluarkan');
+        Route::post('/struk/{struk}/sparepart-luar-diagnosa/{penggunaan}/kembalikan', [StockIssueController::class, 'kembalikanLuarDiagnosa'])->name('stok.luar_diagnosa.kembalikan');
+
+        Route::get('/struk/{struk}/laporan-kerusakan/create', [DamageReportController::class, 'create'])->name('laporan.create');
+        Route::post('/struk/{struk}/laporan-kerusakan', [DamageReportController::class, 'store'])->name('laporan.store');
+        Route::get('/struk/{struk}/laporan-kerusakan/{laporan}', [DamageReportController::class, 'show'])->name('laporan.show');
+        Route::put('/struk/{struk}/laporan-kerusakan/{laporan}/kategori', [DamageReportController::class, 'updateKategori'])->name('laporan.update_kategori');
+        Route::delete('/struk/{struk}/laporan-kerusakan/{laporan}', [DamageReportController::class, 'destroy'])->name('laporan.destroy');
+
+        // Tahap 7: Pelunasan, Potongan Tagihan, Penutupan Selesai & Manual, Koreksi
+        Route::get('/struk/{struk}/pelunasan', [SettlementController::class, 'showPelunasan'])->name('struk.pelunasan');
+        Route::post('/struk/{struk}/pelunasan', [SettlementController::class, 'bayarPelunasan'])->name('struk.pelunasan.bayar');
+        Route::post('/struk/{struk}/kembalikan-kelebihan', [SettlementController::class, 'kembalikanKelebihan'])->name('struk.kembalikan_kelebihan');
+        Route::post('/struk/{struk}/potongan-tagihan', [SettlementController::class, 'tambahPotongan'])->name('struk.potongan.tambah');
+        Route::delete('/struk/{struk}/potongan-tagihan/{penyesuaian}', [SettlementController::class, 'batalkanPotongan'])->name('struk.potongan.batal');
+        Route::post('/struk/{struk}/tutup-selesai', [SettlementController::class, 'tutupSelesai'])->name('struk.tutup_selesai');
+        Route::get('/struk/{struk}/tutup-manual', [SettlementController::class, 'showTutupManual'])->name('struk.tutup_manual');
+        Route::post('/struk/{struk}/tutup-manual', [SettlementController::class, 'tutupManual'])->name('struk.tutup_manual.post');
+        Route::post('/struk/{struk}/koreksi-keuangan', [SettlementController::class, 'koreksiKeuangan'])->name('struk.koreksi_keuangan');
+
         // Modul 3 & Modul 6: Admin Only - Manajemen Akun & Pengaturan Sistem
         Route::middleware('role:admin')->group(function () {
+            Route::get('/laporan', [ReportController::class, 'index'])->name('laporan.index');
             Route::get('/struk-terhapus', [StrukController::class, 'terhapus'])->name('struk.terhapus');
             Route::resource('akun', AkunController::class);
 
@@ -71,6 +99,10 @@ Route::middleware(['auth', 'role'])->group(function () {
 
             Route::get('/master/pengaturan', [MasterDataController::class, 'pengaturanIndex'])->name('master.pengaturan');
             Route::put('/master/pengaturan', [MasterDataController::class, 'pengaturanUpdate'])->name('master.pengaturan.update');
+
+            // Pembagian Jasa (Teknisi / Layanan split dari tabel persentase_pembagian_jasa)
+            Route::get('/master/pembagian-jasa', [MasterDataController::class, 'pembagianJasaIndex'])->name('master.pembagian_jasa');
+            Route::put('/master/pembagian-jasa', [MasterDataController::class, 'pembagianJasaUpdate'])->name('master.pembagian_jasa.update');
         });
     });
 });

@@ -1,0 +1,468 @@
+<USER_REQUEST>
+# PROMPT: Bangun Website Service Elektronik dengan Laravel
+
+## 1. Peran dan cara kerja
+
+Kamu adalah developer Laravel senior. Bangun website layanan service **HP, laptop, dan printer** agar pelanggan bisa memantau service-nya.
+
+Cara kerja:
+1. Periksa dulu proyek yang ada: versi Laravel dan PHP, package, database, dan struktur folder. Ikuti yang sudah ada. Jika proyek masih kosong, pakai Laravel versi stabil terbaru yang cocok dengan PHP di komputer ini.
+2. Jika belum ada pilihan lain di proyek, pakai MySQL, Blade, Tailwind CSS, dan Chart.js.
+3. Sebelum menulis kode, tampilkan rencana singkat dan tunggu persetujuan saya.
+4. Kerjakan **per tahap** (bagian 14). Setelah tiap tahap: jalankan test, laporkan hasil sebenarnya, lalu tunggu saya.
+5. Jangan mengarang aturan bisnis. Jika aturan tidak jelas atau bertentangan, tanyakan.
+6. Jangan menjalankan perintah yang menghapus data (misalnya `migrate:fresh`) tanpa izin saya.
+7. Bahasa tampilan: Indonesia. Format uang: Rp864.000. Zona waktu: Asia/Jakarta. Tampilan harus nyaman di HP.
+
+## 2. Peran pengguna dan hak akses
+
+| role | Jabatan (id_jabatan) | Hak |
+|---|---|---|
+| admin | 5 Owner | Kelola akun, struk, teknisi, kerumitan, persetujuan (mewakili pelanggan), golongan kerusakan, pembayaran, stok, pengaturan, laporan |
+| teknisi | 1 Junior, 2 Senior, 3 Master | Hanya struk yang ditugaskan: diagnosa, sparepart, ubah tahapan, laporan kerusakan, pendapatan sendiri |
+| pelanggan | 4 Pelanggan Biasa | Hanya struk miliknya: perkembangan, riwayat, persetujuan |
+
+Jabatan wajib cocok dengan role. Pelanggan otomatis 4, admin otomatis 5, teknisi hanya 1 sampai 3.
+
+Kemampuan teknisi (tampilkan saat admin memilih teknisi; admin yang memutuskan):
+- Junior: software dan perawatan ringan (instal ulang OS, flashing HP, reset printer, bersihkan debu). Belum boleh membongkar unit berisiko.
+- Senior: tugas Junior, ditambah penggantian hardware (LCD HP, baterai/keyboard laptop, mekanik/roller printer).
+- Master: semua tugas, termasuk perbaikan tingkat board/mesin.
+
+Cek hak akses di server (middleware dan Policy), bukan hanya dengan menyembunyikan menu.
+
+**Pelanggan tidak boleh menerima data berikut**, termasuk lewat HTML tersembunyi, JSON, atau URL file: harga beli, laporan selain KU, bagi hasil, potongan jatah teknisi, keuntungan, dan kerugian. Potongan tagihan untuk pelanggan (bagian 10C) boleh dilihat pemilik struk.
+**Teknisi** tidak melihat harga beli, bagian toko, dan hasil toko.
+
+## 3. Penerimaan unit
+
+Admin membuat struk berisi:
+- kode service unik (otomatis, tidak mudah ditebak)
+- akun pelanggan (pilih yang sudah ada atau buat baru)
+- kategori barang (HP/laptop/printer), merek/tipe, keluhan, kondisi fisik
+- jenis service (ringan/berat)
+- teknisi
+- estimasi tanggal diagnosa dan estimasi waktu perbaikan
+- perkiraan biaya
+- wajib DP atau tidak, dan nominalnya
+- persentase biaya diagnosa (service berat)
+- lama garansi (hari, 0 = tanpa garansi) dan keterangan garansi
+
+Sediakan **struk yang bisa dicetak** berisi kode service, link login, username, estimasi, kesepakatan DP, persentase biaya diagnosa, dan keterangan garansi. Password hanya dicetak untuk akun baru atau setelah admin me-reset password. Akun baru wajib ganti password saat login pertama.
+
+Link pada struk mengarah ke halaman yang tetap meminta login. Kode service saja tidak boleh membuka data pelanggan.
+
+## 4. Jenis service
+
+- **Ringan**: kasusnya sedikit, masalah terlihat jelas sejak awal. **Boleh ganti sparepart sederhana** (misalnya tombol). Otomatis disetujui (catat persetujuan dengan cara "otomatis").
+- **Berat**: banyak hal belum pasti, misalnya mati total. Wajib persetujuan pelanggan. Admin boleh mewakili.
+
+Jika pada service ringan ada temuan yang mengubah perkiraan biaya: status menjadi **Ditunda** dan admin menghubungi pelanggan dulu. Catat hasil komunikasinya.
+- Jika admin dan teknisi menilai masih ringan, lanjutkan setelah konfirmasi pelanggan tercatat.
+- Jika ternyata rumit **atau ada risiko KU**, ubah menjadi berat. Sepakati DP dan persentase biaya diagnosa, lalu minta persetujuan sebelum perbaikan dilanjutkan.
+
+## 5. Tahapan dan status
+
+Tahapan: `penerimaan` → `diagnosa` → `menunggu_persetujuan` (hanya berat) → `perbaikan` → `quality_control` → `penyerahan` (Penyerahan garansi & unit) → `selesai`. Tahapan akhir lain: `dibatalkan` dan `tidak_dapat_diperbaiki`.
+
+Status pengerjaan (terpisah dari tahapan): `diproses` (default), `ditunda`, `menunggu_sparepart`, `selesai`.
+
+Aturan transisi:
+- Teknisi memindahkan ke diagnosa, menunggu_persetujuan, perbaikan, quality_control, dan penyerahan (setelah lolos QC).
+- Admin menutup ke selesai, dibatalkan, atau tidak_dapat_diperbaiki.
+- Pengecualian mundur: dari perbaikan atau quality_control ke menunggu_persetujuan karena diagnosa tambahan (bagian 6).
+- Masuk perbaikan hanya jika sudah disetujui, dan DP sudah dibayar penuh bila diwajibkan.
+- Gagal QC kembali ke perbaikan.
+- Selesai hanya jika tagihan lunas, kelebihan bayar sudah dikembalikan, dan semua laporan kerusakan sudah bergolongan. Status ikut menjadi selesai.
+- Tahapan tidak boleh dilompati. Buat aturan ini di satu service class.
+
+## 6. Diagnosa dan persetujuan
+
+1. Teknisi mengisi hasil diagnosa, catatan kondisi, sparepart yang direncanakan (boleh kosong, harga terisi otomatis), dan **risiko unit** bila ada. Tiap risiko berisi bagian, keterangan, sparepart pengganti, dan jumlah.
+2. Teknisi **mengusulkan** tingkat kerumitan. Admin menyetujui atau mengubahnya. Ini wajib terjadi sebelum estimasi dikirim (berat) atau sebelum perbaikan (ringan).
+3. Pelanggan melihat sparepart (harga jual), risiko, estimasi **tanpa KU**, estimasi **jika semua risiko terjadi**, serta ketentuan DP dan biaya diagnosa.
+4. Pelanggan memilih setuju atau tolak. Jika admin mewakili, wajib isi catatan. Simpan siapa, kapan, caranya, dan angka yang dilihat saat itu.
+5. Jika isi estimasi berubah setelah disetujui (sparepart, risiko, atau kerumitan), buat persetujuan baru. Riwayat lama tidak diubah.
+
+### Diagnosa tambahan (kerusakan tambahan yang bukan KU)
+
+Untuk kerusakan lain yang baru ditemukan, tidak disebabkan pekerjaan service, dan tidak tertulis sebagai risiko. Contoh: saat ganti baterai ternyata tombol power sudah rusak. Ini bukan golongan kerusakan di luar diagnosa.
+1. Teknisi membuat diagnosa tambahan pada tahap perbaikan atau quality_control: temuan, foto, sparepart, jumlah, risiko bila ada, dan usulan kerumitan bila berubah.
+2. Status menjadi ditunda dan tahapan kembali ke menunggu_persetujuan. Admin menghubungi pelanggan dan mengonfirmasi kerumitan. Service ringan berubah menjadi berat.
+3. Item tambahan **tidak boleh dikerjakan, dikeluarkan, atau ditagihkan sebelum disetujui**.
+4. Disetujui: tahapan kembali ke perbaikan. DP yang sudah disepakati tidak otomatis berubah.
+5. Ditolak: admin mencatat pilihan pelanggan, yaitu (a) melanjutkan pekerjaan yang sudah disetujui tanpa item tambahan, dengan estimasi dan kerumitan lama, lalu kembali ke perbaikan; atau (b) membatalkan (bagian 10).
+
+## 7. Kerusakan di luar diagnosa
+
+- **Hanya teknisi yang membuat laporan**, pada tahap perbaikan sampai quality_control: deskripsi, foto, sparepart dan jumlah.
+- **Hanya admin yang menentukan golongan.**
+- Satu laporan = satu temuan = satu golongan. Satu struk boleh punya banyak laporan.
+
+| Kode | Arti | Dilihat pelanggan | Ditagihkan | Kerugian toko | Potongan teknisi |
+|---|---|---|---|---|---|
+| CD | Cacat sparepart | Tidak | Tidak | Rp0 | 0% |
+| KK | Kecelakaan kerja, SOP sudah diikuti | Tidak | Tidak | Harga beli | 0% |
+| KU | Kondisi unit sudah berisiko | Ya | Ya | Tidak ada | 0% |
+| KR | Kelalaian ringan | Tidak | Tidak | Harga beli | 25% |
+| KB | Kelalaian berat / abai SOP / berulang | Tidak | Tidak | Harga beli | 50% |
+
+- KU hanya boleh ditetapkan jika laporan terhubung ke risiko yang ada pada persetujuan berstatus setuju. Sparepart, jumlah, dan harganya tidak boleh melebihi yang disetujui.
+- Jika bagian berisiko tidak rusak, tidak ada tambahan biaya.
+- Laporan yang belum bergolongan tidak terlihat oleh pelanggan.
+- CD tidak punya fitur retur. Contoh: 1 LCD diagnosa ternyata cacat, lalu 1 LCD pengganti: stok keluar 2, ditagihkan 1, kerugian Rp0.
+
+## 8. Sparepart dan stok
+
+- Sparepart punya `harga_beli` (internal), `harga_jual` (ditagihkan), dan `stok`.
+- Menulis sparepart di diagnosa atau laporan **belum** mengurangi stok. Stok berkurang saat teknisi menandai barang **dikeluarkan**.
+- Setiap perubahan stok wajib lewat `mutasi_stok`, dalam database transaction dengan row lock. Stok tidak boleh minus. Satu item tidak boleh dikeluarkan dua kali.
+- Jika stok kurang, status bisa diubah ke menunggu_sparepart.
+- Admin bisa menambah stok dan melakukan penyesuaian dengan alasan wajib.
+- Struk tidak boleh ditutup selesai jika item yang ditagihkan belum ditandai dikeluarkan.
+
+## 9. Perhitungan
+
+| Kerumitan | Tarif (minimum charge) | Persentase |
+|---|---|---|
+| Ringan | 35.000 | 20% |
+| Sedang | 60.000 | 35% |
+| Berat | 150.000 | 50% |
+
+Tingkat kerumitan **berbeda** dari jenis service.
+
+```
+total_sparepart  = jumlah (harga_jual x qty) dari sparepart diagnosa dan diagnosa tambahan yang DISETUJUI + laporan KU
+pendapatan_jasa  = ((total_sparepart + tarif) x persentase) + tarif
+total_tagihan    = total_sparepart + pendapatan_jasa
+sisa_bayar       = total_tagihan - DP dibayar   (jika minus, kembalikan kelebihannya)
+
+teknisi_awal     = pendapatan_jasa x bagian_teknisi        (default 70%)
+toko_jasa        = pendapatan_jasa - teknisi_awal          (default 30%)
+teknisi_akhir    = teknisi_awal, lalu untuk SETIAP laporan KR: x 75%, KB: x 50% (bertahap)
+potongan_teknisi = teknisi_awal - teknisi_akhir
+untung_sparepart = jumlah ((harga_jual - harga_beli) x qty) item yang ditagihkan
+kerugian         = jumlah (harga_beli x qty) dari laporan KK, KR, KB
+hasil_toko       = toko_jasa + potongan_teknisi + untung_sparepart - kerugian   (BOLEH minus)
+```
+
+Jatah teknisi tidak pernah minus. Simpan uang sebagai integer rupiah, jangan float. Asumsi pembulatan: bulatkan ke bawah ke rupiah penuh pada tiap perkalian persentase. Sisa pembagian masuk ke toko.
+
+Salin harga, tarif, persentase, dan bagi hasil ke data struk saat estimasi dibuat, agar perubahan data master tidak mengubah struk lama. Harga KU mengikuti salinan pada risiko yang disetujui. Taruh semua rumus di satu class kalkulator yang punya unit test.
+
+## 10. Pembatalan
+
+Biaya diagnosa **hanya untuk service berat yang batal**:
+
+```
+biaya_diagnosa = DP dibayar x persen_biaya_diagnosa     (default 3%)
+pengembalian   = DP dibayar - biaya_diagnosa
+bagian_teknisi = biaya_diagnosa x diagnosa_bagian_teknisi   (default 70%)
+bagian_toko    = biaya_diagnosa - bagian_teknisi            (default 30%)
+```
+
+- Tanpa DP yang dibayar, biayanya Rp0.
+- Semua persentase bisa diatur di menu Pengaturan. Total bagian teknisi + toko wajib 100%. Persentase biaya diagnosa bisa disesuaikan per struk sebelum disepakati.
+- Pengembalian dicatat sebagai pembayaran jenis "pengembalian".
+- Rumus di atas dan tombol batal biasa **hanya** untuk pembatalan sebelum perbaikan dimulai dan sebelum ada sparepart dikeluarkan.
+
+### Penutupan manual
+
+Dipakai untuk kasus berikut:
+- **Batal setelah perbaikan dimulai** atau setelah sparepart dikeluarkan (tahapan akhir `dibatalkan`). Ini berlaku untuk service ringan maupun berat.
+- **Service ringan batal sebelum perbaikan** yang tidak memenuhi syarat penghapusan struk.
+- **Unit tidak dapat diperbaiki** (tahapan akhir `tidak_dapat_diperbaiki`). Teknisi mengisi alasannya, admin yang menutup. Berlaku juga bila diketahui sejak diagnosa, sebelum perbaikan.
+
+Admin mengisi:
+1. Nominal yang ditagihkan (boleh 0, default 0) dan alasan wajib. Tidak ada biaya diagnosa otomatis.
+2. Bagian teknisi dan bagian toko dalam rupiah. Jumlahnya harus sama dengan nominal. Tidak ada potongan KR/KB otomatis; tampilkan golongan sebagai bahan pertimbangan admin.
+3. Nasib setiap sparepart yang sudah dikeluarkan: kembali ke stok (catat mutasi `pengembalian`) atau tidak kembali.
+
+Sistem lalu menghitung:
+```
+selisih          = nominal - DP dibayar   (positif: pelanggan membayar; negatif: dikembalikan)
+modal_hilang     = harga beli sparepart yang tidak kembali (laporan CD dihitung 0)
+hasil_toko       = bagian_toko - modal_hilang   (boleh minus)
+```
+Semua laporan kerusakan harus bergolongan dan pembayaran atau pengembalian harus lunas sebelum ditutup. Unit dikembalikan ke pelanggan, tanpa garansi perbaikan.
+
+### Koreksi struk yang sudah ditutup
+
+- Hanya admin. Data asli (hasil_keuangan, pembayaran, mutasi_stok) **tidak diubah atau dihapus**.
+- Buat catatan koreksi baru berisi selisih (plus atau minus), alasan wajib, admin, dan waktu.
+- Salah input pembayaran diperbaiki dengan baris pembayaran berjenis `koreksi`. Salah stok diperbaiki dengan mutasi penyesuaian.
+- Nilai di laporan = data asli + semua koreksi. Pendapatan koreksi dihitung pada tanggal koreksi. Pelanggan tidak melihat selisih internal.
+
+### Penghapusan struk
+
+Hapus hanya untuk **salah input** (misalnya salah pilih pelanggan atau struk dobel). Service yang tidak dilanjutkan harus dibatalkan atau ditutup, bukan dihapus.
+
+Struk boleh dihapus hanya jika **semua** syarat terpenuhi:
+- tahapan masih `penerimaan`
+- belum ada diagnosa
+- belum ada keputusan persetujuan dari pelanggan atau admin (persetujuan otomatis tidak dihitung)
+- belum ada pembayaran, termasuk DP
+- belum ada sparepart dikeluarkan atau mutasi stok
+- belum ada laporan kerusakan
+- belum ada komunikasi pelanggan, kepastian sparepart, atau penyesuaian tagihan (bagian 10C)
+- penghapus adalah admin dan alasan wajib diisi
+
+Struk `selesai`, `dibatalkan`, atau `tidak_dapat_diperbaiki` **tidak boleh dihapus** oleh siapa pun. Kesalahan uang atau stok diperbaiki lewat fitur koreksi.
+
+Cara menghapus:
+- Gunakan soft delete. Catat siapa, kapan, dan alasannya di struk dan riwayat_aktivitas.
+- Kode service tidak boleh dipakai ulang. Akun pelanggan tidak ikut terhapus. Data terkait tidak di-hard delete.
+- Struk terhapus tidak tampil bagi pelanggan dan teknisi (termasuk lewat URL) dan tidak dihitung dalam laporan. Admin dapat melihatnya di daftar Struk Terhapus. Belum perlu fitur pemulihan.
+- Cek syarat di server. Pengecekan dan penghapusan berada dalam satu database transaction dengan row lock pada struk. Proses yang menambah diagnosa, persetujuan, pembayaran, mutasi stok, atau laporan harus mengunci struk yang sama dan menolak struk terhapus.
+
+**Service ringan yang batal sebelum perbaikan** dan tidak memenuhi syarat hapus ditutup lewat penutupan manual sebagai `dibatalkan` (nominal boleh 0; selisih dengan DP ditagihkan atau dikembalikan).
+
+## 10B. Edit, penghapusan data, dan ganti teknisi
+
+Bagian ini melengkapi bagian 5, 6, 7, 9, dan 10. Jika berbeda, bagian ini yang berlaku. Semua syarat dicek di server, dalam database transaction dengan row lock, dan dicatat di riwayat_aktivitas.
+
+### Edit dan hapus laporan kerusakan di luar diagnosa
+
+Hapus hanya untuk salah input (laporan dobel atau salah struk). Kerusakan yang benar-benar terjadi tetap dicatat.
+- Teknisi pembuat boleh mengedit atau menghapus laporan yang belum bergolongan dan belum ada sparepart keluar. Hapus memakai soft delete dengan alasan.
+- Laporan bergolongan: admin harus mencabut golongan dengan alasan sebelum bisa diedit atau dihapus. Jika hanya golongannya salah, admin boleh langsung menggantinya dengan alasan.
+- Sparepart sudah keluar tetapi BELUM dipakai: teknisi mengajukan pengembalian, admin mengonfirmasi, stok dikembalikan lewat mutasi `pengembalian`. Setelah itu laporan boleh di-soft delete. Item dan mutasinya tetap disimpan, dan item yang dikembalikan tidak ditagihkan atau dihitung kerugian.
+- Sparepart yang sudah terpakai atau rusak: laporan tidak boleh dihapus, dan sparepart pada item itu tidak boleh diubah.
+- Struk yang sudah ditutup: laporan tidak boleh diedit atau dihapus. Pakai koreksi untuk uang atau stok.
+- Jika golongan KU dicabut atau diganti: hitung ulang tagihan, tandai pelanggan perlu diberi tahu, dan kembalikan kelebihan bayar.
+
+### Edit dan revisi hasil diagnosa
+
+Hanya teknisi yang ditugaskan yang mengedit diagnosa. Admin hanya mengonfirmasi kerumitan. Perubahan estimasi = sparepart, jumlah, risiko, atau kerumitan.
+
+| Kondisi | Aturan |
+|---|---|
+| Belum dikirim | Teknisi bebas mengedit |
+| Menunggu persetujuan pertama | Teknisi menarik pengajuan, tahapan kembali ke diagnosa, edit, kirim ulang |
+| Sudah disetujui, belum perbaikan | Buat revisi, tahapan ke menunggu_persetujuan |
+| Perbaikan atau QC, kerusakan tambahan | Pakai diagnosa tambahan |
+| Perbaikan atau QC, item lama diganti atau dikurangi | Buat revisi, tahapan ke menunggu_persetujuan |
+| Penyerahan | Admin mengembalikan ke quality_control dengan alasan, lalu ikuti aturan QC |
+| Ditutup | Tidak bisa diedit |
+
+- Salah ketik yang tidak mengubah arti atau biaya boleh disimpan tanpa persetujuan baru selama struk belum ditutup, dengan riwayat nilai lama dan baru.
+- Versi yang sudah dikirim tidak ditimpa. Pelanggan hanya bisa menyetujui versi terbaru; persetujuan atas versi lama ditolak sistem.
+- Selama revisi menunggu persetujuan, pekerjaan yang terdampak ditahan dan status menjadi ditunda.
+- Revisi ditolak: pelanggan memilih lanjut sesuai persetujuan lama (jika masih memungkinkan) atau batal.
+- Sparepart yang sudah keluar tidak bisa dihapus dari diagnosa. Jika belum terpakai, kembalikan dulu ke stok dengan konfirmasi admin.
+- Risiko KU tidak boleh ditambahkan setelah bagiannya rusak. Risiko yang terhubung ke laporan KU tidak boleh diubah atau dihapus.
+- Service ringan: tetap hubungi pelanggan dulu; menjadi berat jika rumit atau berisiko KU. Revisi yang masih ringan disahkan setelah konfirmasi pelanggan tercatat.
+- Jalur mundur yang diizinkan: menunggu_persetujuan → diagnosa (tarik pengajuan), penyerahan → quality_control (admin), dan perbaikan/QC/sebelum perbaikan → menunggu_persetujuan (revisi atau diagnosa tambahan).
+
+### Penghapusan data yang berelasi
+
+- Semua foreign key memakai `restrictOnDelete`. Jangan pakai cascade delete. Data yang di-soft delete tetap dihitung sebagai relasi.
+- Akun: hard delete hanya jika belum pernah terhubung ke data apa pun; selain itu dinonaktifkan. Akun nonaktif tidak bisa login dan sesinya diakhiri. Username tidak dipakai ulang. Admin tidak bisa menghapus atau menonaktifkan dirinya sendiri atau admin aktif terakhir. Teknisi atau pelanggan dengan struk belum ditutup tidak bisa dinonaktifkan (teknisi dipindahkan dulu).
+- Sparepart: hard delete hanya jika stok 0 dan tidak pernah dipakai atau punya mutasi; selain itu dinonaktifkan. Yang nonaktif tidak bisa dipilih untuk pekerjaan baru, tetapi item yang sudah disetujui tetap bisa dikeluarkan jika stok ada.
+- jabatan, tingkat_kerumitan, kategori_kerusakan, pengaturan: tidak boleh dihapus. Boleh diedit: deskripsi jabatan; tarif dan persentase kerumitan; label dan deskripsi golongan; nilai pengaturan. Kode dan aturan hitung golongan dikunci. Nilai yang sudah disalin ke struk tidak berubah.
+- diagnosa: tidak ada fitur hapus.
+- diagnosa_tambahan: draf boleh dihapus teknisi pembuat; setelah dikirim hanya bisa ditarik selama belum diputuskan (tetap tersimpan, tahapan kembali ke perbaikan dengan persetujuan lama).
+- sparepart_diagnosa dan risiko_unit: draf yang belum pernah dikirim dan belum keluar boleh dihapus; setelah dikirim, perubahan lewat revisi.
+- penggunaan_sparepart_diluar_diagnosa: boleh dihapus hanya jika laporan belum bergolongan dan item belum pernah dikeluarkan.
+- persetujuan, mutasi_stok, pembayaran, hasil_keuangan, koreksi_keuangan, riwayat_aktivitas: tidak boleh dihapus.
+- Salah input pembayaran, sebelum maupun sesudah struk ditutup: hanya admin, lewat baris pembayaran jenis `koreksi` dengan alasan.
+
+### Ganti teknisi
+
+- Admin boleh mengganti teknisi selama struk belum ditutup, dengan alasan. Tampilkan kemampuan jabatan teknisi baru.
+- Teknisi lama tidak bisa lagi membuka detail atau mengubah struk; ia hanya melihat ringkasan riwayat dan pendapatannya sendiri untuk struk itu. Teknisi baru mendapat akses penuh sesuai aturan teknisi.
+- Laporan lama tetap mencatat teknisi pembuatnya. Jika pembuat sudah diganti, teknisi yang sedang ditugaskan mengambil alih hak edit, hapus, dan pengembalian sesuai syarat di atas (tercatat).
+- Tiap laporan KR/KB punya teknisi penanggung (default pembuat laporan; admin menetapkan yang benar saat menentukan golongan, harus teknisi yang pernah ditugaskan di struk itu).
+- Jika struk pernah dikerjakan lebih dari satu teknisi, admin membagi jatah teknisi secara manual dalam rupiah saat penutupan, dengan alasan. Tidak ada pembagian otomatis.
+  - Penutupan selesai: yang dibagi adalah teknisi_awal; jumlah bagian harus sama. Potongan KR 25% dan KB 50% diterapkan bertahap hanya pada bagian teknisi penanggung. Seluruh potongan masuk toko. Jika bagiannya 0, potongannya 0. teknisi_akhir struk = jumlah bagian akhir.
+  - Pembatalan biasa: yang dibagi adalah bagian teknisi dari biaya diagnosa.
+  - Penutupan manual: admin mengisi nominal per teknisi; jumlahnya ditambah bagian toko harus sama dengan nominal. Tanpa potongan otomatis.
+- Koreksi bagian teknisi setelah ditutup harus menyebut teknisinya.
+- Simpan hasilnya di pembagian_teknisi, juga untuk struk dengan satu teknisi. Laporan pendapatan teknisi dihitung dari tabel ini ditambah koreksi.
+
+## 10C. Komunikasi, keterlambatan, penolakan bayar, dan pengambilan unit
+
+Bagian ini melengkapi bagian 5, 9, 10, dan 13. Jika berbeda, bagian ini yang berlaku.
+
+### Pencatatan komunikasi
+- Admin mencatat setiap upaya menghubungi pelanggan: waktu, cara, tujuan, hasil (tersambung atau tidak, jawaban), bukti opsional, dan tanggal tindak lanjut.
+- Jika pelanggan belum menjawab, status ditunda. Jumlah upaya, batas waktu, dan tindak lanjut mengikuti SOP toko; sistem tidak membuat batas atau pembatalan otomatis.
+- Catatan komunikasi hanya untuk internal admin, tidak bisa dihapus; kesalahan dibetulkan dengan catatan baru.
+
+### Sparepart terlambat
+- Saat status menunggu_sparepart, admin mengisi kepastian tertulis: sparepart, status pesanan, estimasi tiba, dan tanggal kabar berikutnya. Pelanggan dapat melihatnya. Perubahan disimpan sebagai riwayat baru. Jangan isi angka estimasi otomatis.
+- Jika lewat estimasi atau sparepart tidak tersedia, tandai di dashboard admin. Admin menghubungi pelanggan dan mencatat pilihan: menunggu dengan tanggal baru, potongan biaya (lewat penyesuaian tagihan), unit pinjaman bila tersedia (cukup dicatat), atau batal dan mengambil unit.
+- **Pengecualian biaya diagnosa:** batal karena keterlambatan atau ketidaktersediaan sparepart yang bukan disebabkan pelanggan, sebelum perbaikan dimulai dan sebelum ada sparepart keluar: tagihan 0, biaya diagnosa 0, DP dikembalikan penuh. Berlaku untuk service ringan dan berat (tahapan dibatalkan, alasan wajib).
+- Jika perbaikan sudah dimulai atau sparepart sudah keluar: penutupan manual. Nominal default 0; jika toko tidak menagih apa pun, DP dikembalikan penuh.
+
+### Pelanggan menolak membayar tagihan akhir
+- Tahapan tetap penyerahan, status ditunda. Struk tidak bisa selesai sebelum lunas. Catat alasan dan komunikasinya.
+- Tampilkan rincian tagihan, riwayat persetujuan, dan risiko KU yang disetujui.
+- Tagihan salah: perbaiki sumbernya lewat jalur revisi di bagian 10B (penyerahan → quality_control oleh admin, lalu revisi). Hasil perbaikan bermasalah: kembalikan ke quality_control.
+- Jika tetap tidak sepakat, penyelesaiannya dilakukan di luar sistem. Jangan membuat fitur sengketa. Struk tetap di penyerahan sampai admin dapat melanjutkan sesuai aturan yang ada.
+- Sistem tidak menyediakan aksi menjual, memakai, atau memusnahkan unit pelanggan.
+
+### Penyesuaian tagihan (potongan)
+- Hanya admin, hanya untuk struk yang belum ditutup dan akan ditutup sebagai selesai. Bisa dibuat saat penyerahan atau sebelumnya, misalnya sebagai kompensasi keterlambatan.
+- Wajib: nominal potongan, alasan, dan bukti atau catatan persetujuan pelanggan.
+- Hanya mengurangi tagihan. Total potongan aktif tidak boleh melebihi total_tagihan.
+- Potongan **ditanggung toko**. pendapatan_jasa, jatah teknisi, dan potongan KR/KB tidak berubah.
+```
+tagihan_akhir = total_tagihan - total potongan aktif
+sisa_bayar    = tagihan_akhir - DP dibayar     (jika minus, kembalikan kelebihannya)
+hasil_toko    = hasil_toko menurut bagian 9 - total potongan aktif     (boleh minus)
+```
+- Jika tagihan direvisi sehingga potongan melebihi total_tagihan, admin wajib membatalkan atau mengganti potongan.
+- Tidak boleh dihapus. Sebelum struk ditutup, admin dapat membatalkannya dengan alasan, lalu membuat yang baru. Setelah ditutup, pakai koreksi.
+- Pelanggan melihat nominal potongan dan tagihan akhir. Laporan pendapatan memakai nilai setelah potongan, tanpa menghitungnya dua kali.
+
+### Pengambilan unit
+- Unit yang belum diambil **tetap disimpan toko**. Tidak ada batas waktu, penutupan, penghapusan, atau tindakan otomatis atas unit.
+- Selama unit belum diambil, struk yang akan selesai tetap di penyerahan dengan status ditunda, termasuk jika sudah lunas. Admin baru menutup selesai saat unit benar-benar diserahkan. tanggal_penyerahan adalah tanggal serah terima nyata, dan garansi dihitung dari tanggal itu.
+- Dashboard admin menampilkan daftar unit di tahap penyerahan beserta lama menunggu, status pembayaran, dan pengingat terakhir.
+- Admin mengatur teks ketentuan pengambilan unit di Pengaturan. Teks disalin ke struk saat penerimaan dan ikut tercetak. Biaya simpan hanya disebut jika toko memang menerapkannya dan disepakati.
+- Pengingat pengambilan dicatat di komunikasi pelanggan.
+- Tidak ada perhitungan biaya simpan otomatis. Jika toko ingin menagihnya, tanyakan aturannya kepada saya. Jangan membuat teks yang menyatakan toko bebas dari tanggung jawab.
+
+## 11. Rancangan database
+
+Sesuaikan nama dengan konvensi Laravel bila perlu (boleh tetap bahasa Indonesia, tetapi konsisten). Tambahkan id, timestamps, foreign key, dan index. Boleh menambah kolom teknis yang diperlukan, jelaskan alasannya.
+
+- **Kolom dan tabel tambahan untuk bagian 10B**:
+  - akun dan sparepart: aktif
+  - kerusakan_diluar_diagnosa: id_teknisi_penanggung, deleted_at, dihapus_oleh, alasan_hapus
+  - persetujuan: versi, status_pengajuan (aktif/ditarik/digantikan), snapshot isi estimasi (item, risiko, kerumitan)
+  - sparepart_diagnosa dan penggunaan_sparepart_diluar_diagnosa: waktu_dikembalikan, dikonfirmasi_oleh
+  - diagnosa_tambahan: status (draf/dikirim/ditarik)
+  - koreksi_keuangan: id_teknisi (nullable)
+  - **penugasan_teknisi**: id_struk, id_teknisi, mulai, selesai, alasan, id_admin
+  - **pembagian_teknisi**: id_struk, id_teknisi, jatah_awal, potongan, jatah_akhir, alasan, id_admin
+- **Tambahan untuk bagian 10C**:
+  - **komunikasi_pelanggan**: id_struk, id_admin, waktu, cara, tujuan, hasil, bukti, tanggal_tindak_lanjut
+  - **kepastian_sparepart**: id_struk, id_sparepart, status_pesanan, estimasi_tiba, tanggal_kabar_berikutnya, id_admin, waktu
+  - **penyesuaian_tagihan**: id_struk, nominal, alasan, bukti_persetujuan, id_admin, waktu, dibatalkan_pada, dibatalkan_oleh, alasan_pembatalan
+  - struk: ketentuan_pengambilan; pengaturan: ketentuan_pengambilan; hasil_keuangan: potongan_tagihan
+  - Ketiga tabel baru tidak boleh di-hard delete dan dihitung sebagai relasi (struk yang sudah punya data ini tidak bisa dihapus)
+- **jabatan**: id, nama_jabatan, deskripsi
+- **akun** (model autentikasi): username (unik, email atau nomor telepon), nomor_telepon (string), password, wajib_ganti_password, nama_pengguna, role, id_jabatan
+- **sparepart**: nama_sparepart, harga_beli, harga_jual, stok
+- **tingkat_kerumitan**: nama, tarif, persentase_jasa
+- **kategori_kerusakan**: kode, label, deskripsi, penanggung, tampil_pelanggan, ditagihkan, persen_potongan
+- **pengaturan**: persen_biaya_diagnosa=3, diagnosa_bagian_teknisi=70, diagnosa_bagian_toko=30, jasa_bagian_teknisi=70, jasa_bagian_toko=30
+- **struk**: kode_service (unik), id_pelanggan, id_admin, id_teknisi, kategori_barang, merek_tipe, keluhan, kondisi_fisik, jenis_service, id_kerumitan_usulan, id_kerumitan, tarif, persentase_jasa, tahapan, status_pengerjaan, tanggal_masuk, estimasi_tanggal_diagnosa, estimasi_waktu_perbaikan, perkiraan_biaya, wajib_dp, nominal_dp_diminta, persen_biaya_diagnosa, diagnosa_bagian_teknisi, jasa_bagian_teknisi, lama_garansi_hari, keterangan_garansi, tanggal_penyerahan, tanggal_garansi_berakhir, tanggal_selesai, alasan_batal, deleted_at, id_admin_penghapus, alasan_hapus
+- **diagnosa** (satu per struk): id_struk (unik), id_teknisi, hasil_diagnosa, catatan_kondisi, tanggal_diagnosa
+- **diagnosa_tambahan**: id_struk, id_teknisi, temuan, foto, id_kerumitan_usulan, id_persetujuan, waktu
+- **koreksi_keuangan**: id_struk, selisih_total_tagihan, selisih_teknisi, selisih_toko, id_pembayaran, id_mutasi (keduanya nullable), alasan, id_admin, waktu
+- **persetujuan**: id_struk, keputusan (menunggu/setuju/tolak), cara (pelanggan/diwakili_admin/otomatis), id_akun_pemberi (nullable), estimasi_tanpa_ku, estimasi_dengan_ku, catatan, waktu
+- **sparepart_diagnosa**: id_struk, id_sparepart, jumlah, harga_beli, harga_jual, id_persetujuan, id_diagnosa_tambahan (nullable), waktu_dikeluarkan
+- **risiko_unit**: id_struk, bagian, keterangan_risiko, id_sparepart, jumlah, harga_beli, harga_jual, id_persetujuan. Bila satu risiko disetujui ulang, riwayat persetujuan lama harus tetap bisa dilacak (simpan snapshot).
+- **kerusakan_diluar_diagnosa**: id_struk, id_teknisi, deskripsi, foto, id_kategori_kerusakan (nullable), persen_potongan, id_admin_penentu, waktu_ditentukan, id_risiko (wajib untuk KU)
+- **penggunaan_sparepart_diluar_diagnosa**: id_kerusakan_diluar_diagnosa, id_sparepart, jumlah, harga_beli, harga_jual, waktu_dikeluarkan
+- **mutasi_stok**: id_sparepart, jumlah (+/-), jenis (barang_masuk/pakai_diagnosa/pakai_luar_diagnosa/penyesuaian/pengembalian), id_struk, id_sparepart_diagnosa, id_penggunaan, alasan, id_akun
+- **pembayaran**: id_struk, jenis (dp/pelunasan/pengembalian/koreksi), jumlah, metode, catatan, id_admin
+- **hasil_keuangan** (satu per struk, dibuat saat ditutup): id_struk (unik), jenis_penutupan (selesai/batal/tidak_dapat_diperbaiki), tanggal_tutup, nominal_manual, total_sparepart_jual, total_modal_ditagihkan, pendapatan_jasa, total_tagihan, biaya_diagnosa, teknisi_awal, potongan_teknisi, teknisi_akhir, toko_dari_jasa_atau_diagnosa, untung_sparepart, kerugian_sparepart, hasil_toko
+- **riwayat_aktivitas**: id_struk, id_akun, aksi, nilai_lama, nilai_baru, alasan, waktu
+
+Seeder: 5 jabatan, 3 tingkat kerumitan, 5 kategori kerusakan, pengaturan default, akun contoh tiap role, dan sparepart contoh: LCD Samsung A20 (jual 320.000, stok 4), Baterai Samsung A20 (jual 260.000, stok 2). Isi harga beli dengan data contoh.
+
+## 12. Password dan keamanan
+
+**Keputusan saya: selama pengembangan, password disimpan sebagai teks biasa (tidak di-hash).** Hanya pakai data contoh.
+- Autentikasi bawaan Laravel mengharapkan hash. Buat custom user provider yang terpisah dan rapi. Pastikan tidak ada cast `hashed`, mutator, atau rehash otomatis saat login yang mengubah password.
+- Mode teks biasa hanya boleh aktif di environment `local` dan `testing`. Di environment lain, aplikasi harus gagal dengan pesan jelas, bukan menerima password teks biasa.
+- Tandai kodenya dengan `TODO: wajib hash sebelum production` dan tulis cara beralih di README.
+- Jangan tulis password ke log atau riwayat_aktivitas.
+
+Tetap terapkan: CSRF, validasi server, rate limit login, Policy per struk, dan penyimpanan foto di disk privat yang hanya bisa diakses sesuai hak (foto KU boleh dilihat pemilik struk).
+
+## 13. Halaman, laporan, dan garansi
+
+- **Admin**: dashboard; daftar dan detail struk; buat dan cetak struk; akun; sparepart dan stok; verifikasi kerumitan; golongan kerusakan; pembayaran; penutupan manual dan koreksi; hapus struk dan daftar Struk Terhapus; pengaturan; laporan.
+- **Teknisi**: daftar dan riwayat pekerjaan; detail struk; diagnosa dan diagnosa tambahan; keluarkan sparepart; laporan kerusakan; pendapatan dan potongan sendiri.
+- **Pelanggan**: daftar dan riwayat service; linimasa tahapan dan status; persetujuan; rincian tagihan (sparepart dengan harga jual, jasa sebagai satu baris, potongan tagihan bila ada, tagihan akhir, DP, sisa bayar); kepastian sparepart yang terlambat; laporan KU; info garansi.
+
+Laporan admin: grafik jumlah service dan pendapatan harian dengan filter tanggal, sparepart keluar, kerugian, dan catatan kerusakan per golongan. Pisahkan dengan jelas **uang masuk**, **pendapatan jasa**, dan **hasil toko**. DP yang belum ditutup bukan pendapatan. Pendapatan dihitung dari hasil_keuangan. Struk yang sudah ditutup tidak bisa diedit; koreksi mengikuti bagian 10.
+
+Garansi versi 1: simpan lama, keterangan, tanggal penyerahan, dan tanggal berakhir (penyerahan + lama hari). **Jangan buat fitur klaim online.** Klaim diproses manual: admin mencari struk lama dan mengecek masa serta cakupan garansi, lalu keluhan, kondisi, dan foto dicatat di luar sistem; teknisi memeriksa kaitannya dengan perbaikan sebelumnya. Diterima: diperbaiki tanpa biaya sesuai cakupan. Ditolak: alasan dan bukti dijelaskan, pelanggan mengambil unit atau dibuatkan struk service baru. Struk lama tidak diubah. Sparepart klaim dicatat lewat penyesuaian stok dengan alasan yang memuat kode service lama. Bayaran teknisi untuk klaim mengikuti SOP toko, dan biaya klaim belum otomatis masuk laporan kerugian.
+
+## 14. Urutan pengerjaan
+
+1. Rencana, migration, model, relasi, seeder (baca seluruh dokumen dulu, termasuk bagian 10B dan 10C)
+2. Login, role, Policy, kelola akun
+3. Data master, stok, pengaturan
+4. Penerimaan unit dan cetak struk
+5. Diagnosa, kerumitan, persetujuan, DP, tahapan
+6. Pengeluaran sparepart dan laporan kerusakan
+7. Kalkulator, pembayaran, pembatalan, penutupan
+8. Tampilan pelanggan, laporan, grafik
+9. Uji menyeluruh, README, petunjuk instalasi
+
+## 15. Test wajib
+
+**A. Ringan, sparepart 200.000:** jasa 82.000; tagihan 282.000; teknisi 57.400; toko_jasa 24.600.
+
+**B. Seperti A, ada KR lalu KB:** teknisi 57.400 → 43.050 → 21.525. Urutan dibalik hasilnya sama. Tagihan tetap 282.000.
+
+**C. Kasus Bu Fida:** berat, kerumitan sedang, tanpa DP. Diagnosa baterai 260.000. KU LCD 320.000. KR kamera 100.000. Untuk test ini harga beli = harga jual.
+- Estimasi tanpa KU 432.000; dengan KU 864.000
+- Tagihan 864.000; jasa 284.000
+- Teknisi awal 198.800; potongan 49.700; teknisi akhir 149.100
+- Hasil toko 34.900
+- Stok keluar: baterai 1, LCD 1, kamera 1
+- Pelanggan melihat laporan LCD, tidak melihat laporan kamera
+
+**D. Batal, DP 100.000:** biaya diagnosa 3.000; kembali 97.000; teknisi 2.100; toko 900.
+
+**E. Batal tanpa DP:** semua 0.
+
+**F. CD:** 1 LCD diagnosa + 1 LCD pengganti: stok berkurang 2, ditagihkan 1, kerugian 0.
+
+**G. Aturan dan akses:**
+- Pelanggan tidak bisa membuka struk orang lain lewat URL
+- Teknisi tidak bisa membuka struk teknisi lain atau menentukan golongan
+- Admin tidak bisa membuat laporan kerusakan
+- KU tanpa risiko yang disetujui ditolak
+- Tidak bisa mulai perbaikan sebelum disetujui dan DP wajib dibayar
+- Tidak bisa selesai jika belum lunas atau ada laporan tanpa golongan
+- Stok tidak bisa minus atau terpotong dua kali
+
+**H. Diagnosa tambahan:** item belum disetujui tidak bisa dikeluarkan atau ditagihkan. Jika ditolak dan dilanjutkan, tagihan sama dengan estimasi lama (ditambah KU bila terjadi).
+
+**I. Penutupan manual** (contoh angka): DP 100.000, nominal 150.000, teknisi 100.000, toko 50.000, 1 sparepart harga beli 80.000 tidak kembali: pelanggan membayar 50.000, hasil toko -30.000. Pembagian yang jumlahnya bukan 150.000 ditolak. Tombol batal biasa ditolak setelah perbaikan dimulai.
+
+**J. Koreksi:** data asli tidak berubah, laporan menampilkan data asli + koreksi, selain admin ditolak.
+
+**K. Penghapusan struk:**
+- Struk penerimaan tanpa aktivitas dapat dihapus admin dengan alasan; tanpa alasan atau oleh selain admin ditolak
+- Ditolak jika sudah ada diagnosa, keputusan persetujuan non-otomatis, pembayaran, mutasi stok, atau laporan, atau tahapan sudah lewat penerimaan
+- Struk yang sudah ditutup tidak bisa dihapus
+- Struk terhapus tetap ada di database, tidak bisa dibuka pelanggan atau teknisi, tidak masuk laporan, dan tidak bisa ditambah pembayaran atau diagnosa
+- Kode service tidak dipakai ulang; akun pelanggan tetap ada
+- Service ringan ber-DP yang batal sebelum perbaikan tidak bisa dihapus dan bisa ditutup manual
+
+**L. Laporan kerusakan:** laporan bergolongan tidak bisa dihapus sebelum golongan dicabut; item terpakai membuat laporan tidak bisa dihapus; pengembalian butuh konfirmasi admin dan stok bertambah satu kali; struk tertutup menolak edit dan hapus.
+
+**M. Revisi diagnosa:** persetujuan atas versi lama ditolak; versi lama tetap tersimpan; item yang belum disetujui tidak bisa dikeluarkan atau ditagihkan; risiko yang dipakai KU tidak bisa diubah.
+
+**N. Relasi:** sparepart, akun, dan data master yang berelasi tidak bisa di-hard delete; tidak ada cascade; admin aktif terakhir tidak bisa dinonaktifkan; mutasi, pembayaran, dan hasil keuangan tidak bisa dihapus.
+
+**O. Ganti teknisi:** teknisi_awal 198.800 dibagi A 98.800 dan B 100.000, dengan satu KR tanggung jawab B: potongan 25.000, A 98.800, B 75.000. Pembagian yang jumlahnya tidak sama ditolak. A tidak bisa lagi mengubah struk.
+
+**P. Penyesuaian tagihan:** kasus C dengan potongan 50.000: tagihan akhir 814.000; teknisi akhir tetap 149.100; hasil toko -15.100. Selain admin, tanpa alasan atau bukti persetujuan, potongan melebihi tagihan, atau pada struk tertutup ditolak. Potongan yang dibatalkan tidak dihitung.
+
+**Q. Keterlambatan dan komunikasi:** DP 100.000, batal karena sparepart terlambat sebelum perbaikan dan sebelum ada sparepart keluar: biaya diagnosa 0, kembali 100.000, bagian teknisi dan toko 0. Setelah perbaikan dimulai, pengecualian ini ditolak dan diarahkan ke penutupan manual. Pelanggan melihat kepastian sparepart tetapi tidak melihat catatan komunikasi internal. Belum lunas tidak bisa selesai.
+
+Mulai sekarang dengan memeriksa proyek, lalu tampilkan rencanamu.
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-11-27T09:49:12+07:00.
+
+The user's current state is as follows:
+Active Document: c:\laragon\www\projek-pbwl\README.md (LANGUAGE_UNSPECIFIED)
+Cursor is on line: 5
+Other open documents:
+- c:\laragon\www\projek-pbwl\.env (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+<USER_SETTINGS_CHANGE>
+The user changed setting `Model Selection` from None to Gemini 3.8 Flash (Medium). No need to comment on this change if the user doesn't ask about it. If reporting what model you are, please use a human readable name instead of the exact string.
+</USER_SETTINGS_CHANGE>

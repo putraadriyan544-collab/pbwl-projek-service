@@ -60,10 +60,15 @@ class WorkflowService
                 ]);
             }
 
-            // 1. Penutupan struk (selesai, dibatalkan, tidak_dapat_diperbaiki) hanya boleh oleh Admin
+            // 1. Penutupan struk (selesai, dibatalkan, tidak_dapat_diperbaiki)
             if (in_array($targetTahapan, ['selesai', 'dibatalkan', 'tidak_dapat_diperbaiki'], true)) {
-                if (! $user->isAdmin()) {
-                    throw ValidationException::withMessages(['role' => 'Hanya admin yang berhak menutup struk.']);
+                $isOwnerPelangganBatal = $targetTahapan === 'dibatalkan'
+                    && $user->isPelanggan()
+                    && (int) $locked->id_pelanggan === (int) $user->id
+                    && in_array($tahapAwal, ['diagnosa', 'menunggu_persetujuan'], true);
+
+                if (! $user->isAdmin() && ! $isOwnerPelangganBatal) {
+                    throw ValidationException::withMessages(['role' => 'Hanya admin atau pelanggan pemilik struk (saat diagnosa selesai) yang berhak membatalkan struk.']);
                 }
 
                 if ($targetTahapan === 'selesai') {
@@ -80,7 +85,7 @@ class WorkflowService
                 if ($targetTahapan === 'selesai') {
                     $locked->tanggal_selesai = now();
                 } else {
-                    $locked->alasan_batal = $alasan ?? 'Dibatalkan oleh admin.';
+                    $locked->alasan_batal = $alasan ?? 'Dibatalkan oleh ' . ($user->isPelanggan() ? 'pelanggan.' : 'admin.');
                 }
                 $locked->save();
 

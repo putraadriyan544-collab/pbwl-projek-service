@@ -28,6 +28,16 @@
                 Cetak Struk
             </a>
 
+            @if((auth()->user()->isAdmin() || (auth()->user()->isTeknisi() && (int)$struk->id_teknisi === (int)auth()->id())) && !in_array($struk->tahapan, ['selesai', 'dibatalkan', 'tidak_dapat_diperbaiki']))
+            <a href="{{ route('laporan.create', $struk) }}" 
+                class="inline-flex items-center px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-medium rounded-lg shadow-sm transition">
+                <svg class="w-4 h-4 mr-1.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+                + Lapor Kerusakan di Luar Diagnosa
+            </a>
+            @endif
+
             @if(auth()->user()->isAdmin() && $struk->tahapan === 'penerimaan')
             <button type="button" onclick="document.getElementById('modal-hapus-struk').classList.remove('hidden')"
                 class="inline-flex items-center px-4 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-sm font-medium rounded-lg transition">
@@ -221,6 +231,117 @@
     </div>
     @endif
 
+    {{-- Laporan Kerusakan KU (tampil ke pelanggan, hanya baris berlabel KU) --}}
+    @php
+        $laporanKUShow = $struk->kerusakanDiluarDiagnosa()
+            ->whereHas('kategoriKerusakan', fn($q) => $q->where('kode', 'KU'))
+            ->with('kategoriKerusakan')
+            ->get();
+    @endphp
+    @if($laporanKUShow->count() > 0)
+    <div class="bg-white p-6 rounded-xl border border-amber-200 shadow-sm space-y-2">
+        <h2 class="text-base font-bold text-amber-900 border-b border-amber-100 pb-2">Laporan Kondisi Unit (KU)</h2>
+        @foreach($laporanKUShow as $lap)
+        <div class="text-sm text-amber-800 p-3 bg-amber-50 rounded-lg">
+            <span class="font-medium">[KU]</span> {{ $lap->deskripsi }}
+        </div>
+        @endforeach
+    </div>
+    @endif
+
+    {{-- Daftar Laporan Kerusakan di Luar Diagnosa untuk Admin & Teknisi --}}
+    @if(auth()->user()->isAdmin() || auth()->user()->isTeknisi())
+    @php
+        $semuaLaporanKerusakan = $struk->kerusakanDiluarDiagnosa()->with(['kategoriKerusakan', 'teknisi', 'adminPenentu', 'penggunaanSparepart.sparepart'])->latest('id')->get();
+    @endphp
+    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-gray-100 pb-2">
+            <div>
+                <h2 class="text-base font-bold text-gray-900">Laporan Kerusakan di Luar Diagnosa</h2>
+                <p class="text-xs text-gray-500">Daftar insiden / temuan tak terduga yang dilaporkan saat pengerjaan unit.</p>
+            </div>
+            @if((auth()->user()->isAdmin() || (auth()->user()->isTeknisi() && (int)$struk->id_teknisi === (int)auth()->id())) && !in_array($struk->tahapan, ['selesai', 'dibatalkan', 'tidak_dapat_diperbaiki']))
+            <a href="{{ route('laporan.create', $struk) }}" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold shadow-sm transition">
+                + Buat Laporan Baru
+            </a>
+            @endif
+        </div>
+
+        @if($semuaLaporanKerusakan->count() > 0)
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 text-xs">
+                <thead class="bg-gray-50 text-gray-500">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Label / Golongan</th>
+                        <th class="px-3 py-2 text-left">Kronologi Kejadian</th>
+                        <th class="px-3 py-2 text-left">Pelapor</th>
+                        <th class="px-3 py-2 text-center">Sparepart Pengganti</th>
+                        <th class="px-3 py-2 text-right">Potongan / Biaya</th>
+                        <th class="px-3 py-2 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @foreach($semuaLaporanKerusakan as $lap)
+                    <tr>
+                        <td class="px-3 py-2 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold
+                                {{ in_array($lap->kategoriKerusakan->kode ?? '', ['CD', 'KK']) ? 'bg-blue-100 text-blue-800' : (($lap->kategoriKerusakan->kode ?? '') === 'KU' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800') }}">
+                                [{{ $lap->kategoriKerusakan->kode ?? '-' }}] {{ $lap->kategoriKerusakan->label ?? '' }}
+                            </span>
+                        </td>
+                        <td class="px-3 py-2 max-w-xs">
+                            <div class="text-gray-900 font-medium">{{ $lap->deskripsi }}</div>
+                            <div class="text-[10px] text-gray-400">{{ $lap->created_at->format('d/m/Y H:i') }}</div>
+                        </td>
+                        <td class="px-3 py-2 whitespace-nowrap text-gray-700">
+                            {{ $lap->teknisi->nama_pengguna ?? '-' }}
+                        </td>
+                        <td class="px-3 py-2 text-center whitespace-nowrap">
+                            @if($lap->penggunaanSparepart->count() > 0)
+                                <span class="font-bold text-gray-800">{{ $lap->penggunaanSparepart->count() }} item</span>
+                            @else
+                                <span class="text-gray-400">Tanpa sparepart</span>
+                            @endif
+                        </td>
+                        <td class="px-3 py-2 text-right whitespace-nowrap">
+                            @if(($lap->kerugian_teknisi ?? 0) > 0)
+                                <div class="text-red-600 font-bold">Teknisi: Rp{{ number_format($lap->kerugian_teknisi, 0, ',', '.') }}</div>
+                            @endif
+                            @if(($lap->kerugian_layanan ?? 0) > 0)
+                                <div class="text-blue-700 font-medium">Layanan: Rp{{ number_format($lap->kerugian_layanan, 0, ',', '.') }}</div>
+                            @endif
+                            @if(($lap->tagihan_sparepart_ku ?? 0) > 0)
+                                <div class="text-amber-700 font-medium">Pelanggan: Rp{{ number_format($lap->tagihan_sparepart_ku, 0, ',', '.') }}</div>
+                            @endif
+                            @if(($lap->kerugian_teknisi ?? 0) == 0 && ($lap->kerugian_layanan ?? 0) == 0 && ($lap->tagihan_sparepart_ku ?? 0) == 0)
+                                <span class="text-gray-400">Rp0</span>
+                            @endif
+                        </td>
+                        <td class="px-3 py-2 text-right whitespace-nowrap">
+                            <a href="{{ route('laporan.show', [$struk, $lap]) }}" class="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded font-semibold text-xs transition">
+                                Detail &rarr;
+                            </a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @else
+        <div class="p-4 bg-gray-50 rounded-lg text-center text-xs text-gray-500">
+            Belum ada laporan kerusakan di luar diagnosa untuk struk ini.
+            @if((auth()->user()->isAdmin() || (auth()->user()->isTeknisi() && (int)$struk->id_teknisi === (int)auth()->id())) && !in_array($struk->tahapan, ['selesai', 'dibatalkan', 'tidak_dapat_diperbaiki']))
+            <div class="mt-2">
+                <a href="{{ route('laporan.create', $struk) }}" class="inline-block px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold shadow-sm transition">
+                    + Buat Laporan Kerusakan
+                </a>
+            </div>
+            @endif
+        </div>
+        @endif
+    </div>
+    @endif
+
     <!-- Status DP & Persetujuan Biaya -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Status Persetujuan -->
@@ -293,6 +414,286 @@
         </div>
     </div>
 
+<!-- Rincian Biaya & Tagihan Transparan (Shielding Sesuai Modul 2 & 13) -->
+    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+            <div>
+                <h2 class="text-base font-bold text-gray-900">Rincian Biaya &amp; Tagihan Service</h2>
+                <p class="text-xs text-gray-500">Transparansi rincian biaya pengerjaan dan status pembayaran</p>
+            </div>
+            <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold
+                {{ ($kalkulasi['sisa_bayar'] ?? 0) <= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800' }}">
+                {{ ($kalkulasi['sisa_bayar'] ?? 0) <= 0 ? 'LUNAS / TIDAK ADA TAGIHAN' : 'SISA BAYAR: Rp' . number_format($kalkulasi['sisa_bayar'], 0, ',', '.') }}
+            </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <!-- Komponen Biaya -->
+            <div class="space-y-2 text-xs">
+                <div class="flex justify-between py-1.5 border-b border-gray-100">
+                    <span class="text-gray-600">Total Harga Sparepart (Harga Jual):</span>
+                    <span class="font-semibold text-gray-900">Rp{{ number_format($kalkulasi['total_sparepart'] ?? 0, 0, ',', '.') }}</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-b border-gray-100">
+                    <span class="text-gray-600">Biaya Jasa Perbaikan:</span>
+                    <span class="font-semibold text-gray-900">Rp{{ number_format($kalkulasi['pendapatan_jasa'] ?? 0, 0, ',', '.') }}</span>
+                </div>
+                @if(($kalkulasi['potongan_tagihan'] ?? 0) > 0)
+                <div class="flex justify-between py-1.5 border-b border-gray-100 text-emerald-700">
+                    <span>Potongan / Diskon Tagihan:</span>
+                    <span class="font-bold">-Rp{{ number_format($kalkulasi['potongan_tagihan'], 0, ',', '.') }}</span>
+                </div>
+                @endif
+                <div class="flex justify-between py-2 border-t border-gray-200 text-sm font-bold">
+                    <span class="text-gray-900">Total Tagihan Akhir:</span>
+                    <span class="text-emerald-700">Rp{{ number_format($kalkulasi['tagihan_akhir'] ?? 0, 0, ',', '.') }}</span>
+                </div>
+            </div>
+
+            <!-- Komponen Pembayaran -->
+            <div class="space-y-2 text-xs bg-gray-50 p-4 rounded-lg border border-gray-200">
+                <div class="flex justify-between py-1 border-b border-gray-200">
+                    <span class="text-gray-600">Uang Muka (DP) Dibayar:</span>
+                    <span class="font-medium text-emerald-700">Rp{{ number_format($kalkulasi['dp_dibayar'] ?? 0, 0, ',', '.') }}</span>
+                </div>
+                <div class="flex justify-between py-1 border-b border-gray-200">
+                    <span class="text-gray-600">Pelunasan Dibayar:</span>
+                    <span class="font-medium text-emerald-700">Rp{{ number_format($kalkulasi['pelunasan_dibayar'] ?? 0, 0, ',', '.') }}</span>
+                </div>
+                <div class="flex justify-between py-1.5 border-t border-gray-300 text-sm font-bold">
+                    <span class="text-gray-800">Sisa Tagihan yang Harus Dibayar:</span>
+                    <span class="{{ ($kalkulasi['sisa_bayar'] ?? 0) > 0 ? 'text-red-600' : 'text-emerald-700' }}">
+                        Rp{{ number_format(max(0, $kalkulasi['sisa_bayar'] ?? 0), 0, ',', '.') }}
+                    </span>
+                </div>
+
+                <!-- Bagian Khusus Internal Teknisi & Admin (Pelanggan Dilarang Melihat) -->
+                @if(auth()->user()->isAdmin())
+                <div class="mt-3 pt-2 border-t border-gray-300 text-[11px] text-gray-500 space-y-1 bg-white p-2.5 rounded border border-gray-200">
+                    <div class="font-bold text-gray-700 uppercase tracking-wider">Internal Toko (Admin Only):</div>
+                    <div class="flex justify-between">
+                        <span>Bagian Jasa Toko:</span>
+                        <span class="font-semibold text-gray-800">Rp{{ number_format($kalkulasi['toko_jasa'] ?? 0, 0, ',', '.') }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span>Jatah Teknisi Bersih:</span>
+                        <span class="font-semibold text-gray-800">Rp{{ number_format($kalkulasi['teknisi_akhir'] ?? 0, 0, ',', '.') }}</span>
+                    </div>
+                    <div class="flex justify-between">
+                        <span>Hasil Bersih Toko:</span>
+                        <span class="font-bold text-purple-700">Rp{{ number_format($kalkulasi['hasil_toko'] ?? 0, 0, ',', '.') }}</span>
+                    </div>
+                </div>
+                @elseif(auth()->user()->isTeknisi() && (int)$struk->id_teknisi === (int)auth()->id())
+                <div class="mt-3 pt-2 border-t border-gray-300 text-[11px] text-gray-500 space-y-1 bg-white p-2.5 rounded border border-gray-200">
+                    <div class="font-bold text-gray-700 uppercase tracking-wider">Hak Jasa Anda (Teknisi):</div>
+                    <div class="flex justify-between">
+                        <span>Jatah Awal:</span>
+                        <span class="font-semibold text-gray-800">Rp{{ number_format($kalkulasi['teknisi_awal'] ?? 0, 0, ',', '.') }}</span>
+                    </div>
+                    @if(($kalkulasi['potongan_teknisi'] ?? 0) > 0)
+                    <div class="flex justify-between text-red-600">
+                        <span>Potongan Kelalaian (KR/KB):</span>
+                        <span class="font-bold">-Rp{{ number_format($kalkulasi['potongan_teknisi'], 0, ',', '.') }}</span>
+                    </div>
+                    @endif
+                    <div class="flex justify-between font-bold text-emerald-700">
+                        <span>Jatah Akhir Diterima:</span>
+                        <span>Rp{{ number_format($kalkulasi['teknisi_akhir'] ?? 0, 0, ',', '.') }}</span>
+                    </div>
+                </div>
+                @endif
+            </div>
+        </div>
+    </div>
+
+    <!-- Kepastian Sparepart Terlambat (Jika Ada Pesanan Indent/Keterlambatan) -->
+    @if($struk->kepastianSparepart->count() > 0)
+    <div class="bg-amber-50 p-6 rounded-xl border border-amber-200 shadow-sm space-y-3">
+        <div class="flex items-center space-x-2 text-amber-900">
+            <svg class="w-5 h-5 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            <h2 class="text-base font-bold">Informasi Kepastian Pengadaan Sparepart</h2>
+        </div>
+        <p class="text-xs text-amber-800">
+            Pemberitahuan resmi mengenai estimasi kedatangan sparepart pesanan khusus / indent untuk unit service ini:
+        </p>
+
+        <div class="overflow-x-auto bg-white rounded-lg border border-amber-200">
+            <table class="min-w-full divide-y divide-amber-100 text-xs">
+                <thead class="bg-amber-100 text-amber-900 font-bold">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Nama Sparepart</th>
+                        <th class="px-3 py-2 text-center">Status Pesanan</th>
+                        <th class="px-3 py-2 text-center">Estimasi Tiba</th>
+                        <th class="px-3 py-2 text-center">Tanggal Kabar Berikutnya</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-amber-100">
+                    @foreach($struk->kepastianSparepart as $kps)
+                    <tr>
+                        <td class="px-3 py-2 font-medium text-gray-900">{{ $kps->sparepart->nama_sparepart }}</td>
+                        <td class="px-3 py-2 text-center">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-800">
+                                {{ $kps->status_pesanan }}
+                            </span>
+                        </td>
+                        <td class="px-3 py-2 text-center text-gray-800 font-semibold">
+                            {{ $kps->estimasi_tiba ? $kps->estimasi_tiba->format('d/m/Y') : 'Dalam Konfirmasi' }}
+                        </td>
+                        <td class="px-3 py-2 text-center text-gray-700">
+                            {{ $kps->tanggal_kabar_berikutnya ? $kps->tanggal_kabar_berikutnya->format('d/m/Y') : '-' }}
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+    </div>
+    @endif
+
+    {{-- Daftar Laporan Kerusakan di Luar Diagnosa untuk Admin & Teknisi --}}
+    @if(auth()->user()->isAdmin() || auth()->user()->isTeknisi())
+    @php
+        $semuaLaporanKerusakan = $struk->kerusakanDiluarDiagnosa()->with(['kategoriKerusakan', 'teknisi', 'adminPenentu', 'penggunaanSparepart.sparepart'])->latest('id')->get();
+    @endphp
+    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
+        <div class="flex items-center justify-between border-b border-gray-100 pb-2">
+            <div>
+                <h2 class="text-base font-bold text-gray-900">Laporan Kerusakan di Luar Diagnosa</h2>
+                <p class="text-xs text-gray-500">Daftar insiden / temuan tak terduga yang dilaporkan saat pengerjaan unit.</p>
+            </div>
+            @if((auth()->user()->isAdmin() || (auth()->user()->isTeknisi() && (int)$struk->id_teknisi === (int)auth()->id())) && !in_array($struk->tahapan, ['selesai', 'dibatalkan', 'tidak_dapat_diperbaiki']))
+            <a href="{{ route('laporan.create', $struk) }}" class="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold shadow-sm transition">
+                + Buat Laporan Baru
+            </a>
+            @endif
+        </div>
+
+        @if($semuaLaporanKerusakan->count() > 0)
+        <div class="overflow-x-auto">
+            <table class="min-w-full divide-y divide-gray-200 text-xs">
+                <thead class="bg-gray-50 text-gray-500">
+                    <tr>
+                        <th class="px-3 py-2 text-left">Label / Golongan</th>
+                        <th class="px-3 py-2 text-left">Kronologi Kejadian</th>
+                        <th class="px-3 py-2 text-left">Pelapor</th>
+                        <th class="px-3 py-2 text-center">Sparepart Pengganti</th>
+                        <th class="px-3 py-2 text-right">Potongan / Biaya</th>
+                        <th class="px-3 py-2 text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    @foreach($semuaLaporanKerusakan as $lap)
+                    <tr>
+                        <td class="px-3 py-2 whitespace-nowrap">
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold
+                                {{ in_array($lap->kategoriKerusakan->kode ?? '', ['CD', 'KK']) ? 'bg-blue-100 text-blue-800' : (($lap->kategoriKerusakan->kode ?? '') === 'KU' ? 'bg-amber-100 text-amber-800' : 'bg-red-100 text-red-800') }}">
+                                [{{ $lap->kategoriKerusakan->kode ?? '-' }}] {{ $lap->kategoriKerusakan->label ?? '' }}
+                            </span>
+                        </td>
+                        <td class="px-3 py-2 max-w-xs">
+                            <div class="text-gray-900 font-medium">{{ $lap->deskripsi }}</div>
+                            <div class="text-[10px] text-gray-400">{{ $lap->created_at->format('d/m/Y H:i') }}</div>
+                        </td>
+                        <td class="px-3 py-2 whitespace-nowrap text-gray-700">
+                            {{ $lap->teknisi->nama_pengguna ?? '-' }}
+                        </td>
+                        <td class="px-3 py-2 text-center whitespace-nowrap">
+                            @if($lap->penggunaanSparepart->count() > 0)
+                                <span class="font-bold text-gray-800">{{ $lap->penggunaanSparepart->count() }} item</span>
+                            @else
+                                <span class="text-gray-400">Tanpa sparepart</span>
+                            @endif
+                        </td>
+                        <td class="px-3 py-2 text-right whitespace-nowrap">
+                            @if(($lap->kerugian_teknisi ?? 0) > 0)
+                                <div class="text-red-600 font-bold">Teknisi: Rp{{ number_format($lap->kerugian_teknisi, 0, ',', '.') }}</div>
+                            @endif
+                            @if(($lap->kerugian_layanan ?? 0) > 0)
+                                <div class="text-blue-700 font-medium">Layanan: Rp{{ number_format($lap->kerugian_layanan, 0, ',', '.') }}</div>
+                            @endif
+                            @if(($lap->tagihan_sparepart_ku ?? 0) > 0)
+                                <div class="text-amber-700 font-medium">Pelanggan: Rp{{ number_format($lap->tagihan_sparepart_ku, 0, ',', '.') }}</div>
+                            @endif
+                            @if(($lap->kerugian_teknisi ?? 0) == 0 && ($lap->kerugian_layanan ?? 0) == 0 && ($lap->tagihan_sparepart_ku ?? 0) == 0)
+                                <span class="text-gray-400">Rp0</span>
+                            @endif
+                        </td>
+                        <td class="px-3 py-2 text-right whitespace-nowrap">
+                            <a href="{{ route('laporan.show', [$struk, $lap]) }}" class="px-2.5 py-1 bg-gray-100 hover:bg-gray-200 text-gray-800 rounded font-semibold text-xs transition">
+                                Detail &rarr;
+                            </a>
+                        </td>
+                    </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        </div>
+        @else
+        <div class="p-4 bg-gray-50 rounded-lg text-center text-xs text-gray-500">
+            Belum ada laporan kerusakan di luar diagnosa untuk struk ini.
+            @if((auth()->user()->isAdmin() || (auth()->user()->isTeknisi() && (int)$struk->id_teknisi === (int)auth()->id())) && !in_array($struk->tahapan, ['selesai', 'dibatalkan', 'tidak_dapat_diperbaiki']))
+            <div class="mt-2">
+                <a href="{{ route('laporan.create', $struk) }}" class="inline-block px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white rounded text-xs font-semibold shadow-sm transition">
+                    + Buat Laporan Kerusakan
+                </a>
+            </div>
+            @endif
+        </div>
+        @endif
+    </div>
+    @endif
+
+    <!-- Informasi Garansi Nyata (SOP Klaim Offline di Toko) -->
+    <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-3">
+        <div class="flex items-center justify-between border-b border-gray-100 pb-2">
+            <div class="flex items-center space-x-2 text-gray-900">
+                <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                </svg>
+                <h2 class="text-base font-bold">Informasi Garansi Resmi Perbaikan</h2>
+            </div>
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold
+                {{ $struk->lama_garansi_hari > 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-gray-100 text-gray-600' }}">
+                {{ $struk->lama_garansi_hari > 0 ? $struk->lama_garansi_hari . ' Hari Garansi' : 'Tanpa Garansi' }}
+            </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div>
+                <dl class="space-y-1.5">
+                    <div class="flex justify-between py-1 border-b border-gray-100">
+                        <span class="text-gray-500">Masa Berlaku Garansi:</span>
+                        <span class="font-bold text-gray-900">{{ $struk->lama_garansi_hari }} Hari Kalender</span>
+                    </div>
+                    <div class="flex justify-between py-1 border-b border-gray-100">
+                        <span class="text-gray-500">Tanggal Garansi Berakhir:</span>
+                        <span class="font-bold text-emerald-700">{{ $struk->tanggal_garansi_berakhir ? $struk->tanggal_garansi_berakhir->format('d F Y') : 'Dihitung saat penyerahan unit' }}</span>
+                    </div>
+                    <div class="py-1">
+                        <span class="text-gray-500 block mb-0.5">Keterangan Garansi:</span>
+                        <span class="text-gray-800 italic">{{ $struk->keterangan_garansi ?? 'Garansi toko berlaku untuk bagian pengerjaan dan sparepart yang diganti pada nota ini.' }}</span>
+                    </div>
+                </dl>
+            </div>
+
+            <div class="p-3 bg-gray-50 border border-gray-200 rounded-lg space-y-1.5">
+                <div class="font-bold text-gray-800 flex items-center gap-1.5">
+                    <svg class="w-4 h-4 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    <span>Prosedur Resmi Klaim Garansi:</span>
+                </div>
+                <p class="text-[11px] text-gray-600 leading-relaxed">
+                    Klaim garansi dilakukan secara <strong>langsung (offline)</strong> di toko kami dengan membawa unit elektronik serta struk/bukti service fisik. Segel garansi wajib dalam kondisi utuh dan tidak terdapat kerusakan fisik baru akibat cairan atau benturan.
+                </p>
+            </div>
+        </div>
+    </div>
+
+     
     <!-- Grid Detail Info Unit & Pelanggan -->
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
         <!-- Info Barang & Keluhan -->

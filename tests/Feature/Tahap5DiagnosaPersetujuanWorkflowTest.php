@@ -345,4 +345,102 @@ class Tahap5DiagnosaPersetujuanWorkflowTest extends TestCase
         $struk->refresh();
         $this->assertEquals('perbaikan', $struk->tahapan);
     }
+
+    /**
+     * Uji Pelanggan Membatalkan Service Setelah Hasil Diagnosa Keluar.
+     */
+    public function test_pelanggan_dapat_membatalkan_service_setelah_hasil_diagnosa_keluar(): void
+    {
+        $strukResult = app(ReceiptService::class)->createReceipt([
+            'tipe_pelanggan' => 'lama',
+            'id_pelanggan' => $this->pelanggan->id,
+            'id_teknisi' => $this->teknisiSenior->id,
+            'kategori_barang' => 'laptop',
+            'merek_tipe' => 'Acer Swift 3',
+            'keluhan' => 'Mati mendadak',
+            'kondisi_fisik' => 'Normal',
+            'jenis_service' => 'berat',
+            'perkiraan_biaya' => 800000,
+            'persen_biaya_diagnosa' => 5,
+            'wajib_dp' => false,
+            'lama_garansi_hari' => 14,
+        ], $this->admin->id);
+
+        $struk = $strukResult['struk'];
+
+        // Teknisi mengisi diagnosa primer -> masuk ke menunggu_persetujuan
+        app(DiagnosaService::class)->simpanDiagnosaPrimer($struk, $this->teknisiSenior, [
+            'hasil_diagnosa' => 'Motherboard terbakar parah, harus ganti mesin utuh',
+            'id_kerumitan_usulan' => $this->kerumitanSedang->id,
+        ]);
+
+        $struk->refresh();
+        $this->assertEquals('menunggu_persetujuan', $struk->tahapan);
+
+        // Pelanggan membatalkan perbaikan karena biaya penggantian terlalu mahal
+        $response = $this->actingAs($this->pelanggan)->post(route('persetujuan.store', $struk), [
+            'keputusan' => 'tolak',
+            'catatan' => 'Biaya ganti motherboard terlalu tinggi, saya batalkan service.',
+        ]);
+        $response->assertRedirect(route('struk.show', $struk));
+
+        $struk->refresh();
+        // Struk berpindah ke tahapan dibatalkan & status pengerjaan selesai
+        $this->assertEquals('dibatalkan', $struk->tahapan);
+        $this->assertEquals('selesai', $struk->status_pengerjaan);
+        $this->assertStringContainsString('Pembatalan service oleh pelanggan', $struk->alasan_batal);
+
+        // Biaya diagnosa (5% dari Rp800.000 = Rp40.000) tercatat di snapshot
+        $persetujuan = $struk->persetujuan()->latest('versi')->firstOrFail();
+        $this->assertEquals('tolak', $persetujuan->keputusan);
+        $this->assertEquals('pelanggan', $persetujuan->cara);
+        $this->assertEquals(40000, $persetujuan->snapshot_estimasi['biaya_diagnosa_batal'] ?? null);
+    }
+
+    /**
+     * Uji Admin Mewakili Persetujuan Pelanggan Dengan Saluran Komunikasi.
+     */
+    public function test_admin_dapat_mewakili_persetujuan_pelanggan_dengan_saluran_komunikasi(): void
+    {
+        $strukResult = app(ReceiptService::class)->createReceipt([
+            'tipe_pelanggan' => 'lama',
+            'id_pelanggan' => $this->pelanggan->id,
+            'id_teknisi' => $this->teknisiSenior->id,
+            'kategori_barang' => 'laptop',
+            'merek_tipe' => 'Lenovo Legion',
+            'keluhan' => 'Overheat & fan mati',
+            'kondisi_fisik' => 'Normal',
+            'jenis_service' => 'berat',
+            'perkiraan_biaya' => 500000,
+            'wajib_dp' => false,
+            'lama_garansi_hari' => 30,
+        ], $this->admin->id);
+
+        $struk = $strukResult['struk'];
+
+        app(DiagnosaService::class)->simpanDiagnosaPrimer($struk, $this->teknisiSenior, [
+            'hasil_diagnosa' => 'Fan pendingin macet total',
+            'id_kerumitan_usulan' => $this->kerumitanSedang->id,
+        ]);
+
+        $struk->refresh();
+        $this->assertEquals('menunggu_persetujuan', $struk->tahapan);
+
+        // Admin mewakili persetujuan setelah konfirmasi via WhatsApp
+        $response = $this->actingAs($this->admin)->post(route('persetujuan.store', $struk), [
+            'keputusan' => 'setuju',
+            'saluran_komunikasi' => 'whatsapp',
+            'catatan' => 'Pelanggan telah mengonfirmasi setuju via chat WhatsApp resmi toko.',
+        ]);
+        $response->assertRedirect(route('struk.show', $struk));
+
+        $struk->refresh();
+        // Unit masuk tahap perbaikan
+        $this->assertEquals('perbaikan', $struk->tahapan);
+
+        $persetujuan = $struk->persetujuan()->latest('versi')->firstOrFail();
+        $this->assertEquals('setuju', $persetujuan->keputusan);
+        $this->assertEquals('diwakili_admin', $persetujuan->cara);
+        $this->assertEquals('whatsapp', $persetujuan->snapshot_estimasi['saluran_komunikasi'] ?? null);
+    }
 }

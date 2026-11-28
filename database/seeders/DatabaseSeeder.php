@@ -77,7 +77,7 @@ class DatabaseSeeder extends Seeder
             TingkatKerumitan::updateOrCreate(['id' => $k['id']], $k);
         }
 
-        // 3. Kategori Kerusakan (5 kategori)
+        // 3. Kategori Kerusakan (5 kategori) — algoritma v2: dua kolom persentase
         $kategoriData = [
             [
                 'kode' => 'CD',
@@ -86,7 +86,9 @@ class DatabaseSeeder extends Seeder
                 'penanggung' => 'Toko',
                 'tampil_pelanggan' => false,
                 'ditagihkan' => false,
-                'persen_potongan' => 0,
+                'persen_potongan' => 0,       // lama (kompatibilitas)
+                'persentase_teknisi' => 0,     // baru
+                'persentase_layanan' => 0,     // baru
             ],
             [
                 'kode' => 'KK',
@@ -96,6 +98,8 @@ class DatabaseSeeder extends Seeder
                 'tampil_pelanggan' => false,
                 'ditagihkan' => false,
                 'persen_potongan' => 0,
+                'persentase_teknisi' => 0,     // layanan tanggung semua
+                'persentase_layanan' => 100,
             ],
             [
                 'kode' => 'KU',
@@ -103,8 +107,10 @@ class DatabaseSeeder extends Seeder
                 'deskripsi' => 'Kondisi unit memang sudah rapuh atau berisiko sejak awal dan telah disetujui pelanggan.',
                 'penanggung' => 'Pelanggan',
                 'tampil_pelanggan' => true,
-                'ditagihkan' => true,
+                'ditagihkan' => true,          // harga JUAL ditagihkan ke pelanggan
                 'persen_potongan' => 0,
+                'persentase_teknisi' => 0,     // bukan kerugian siapa pun
+                'persentase_layanan' => 0,
             ],
             [
                 'kode' => 'KR',
@@ -114,6 +120,8 @@ class DatabaseSeeder extends Seeder
                 'tampil_pelanggan' => false,
                 'ditagihkan' => false,
                 'persen_potongan' => 25,
+                'persentase_teknisi' => 25,
+                'persentase_layanan' => 75,
             ],
             [
                 'kode' => 'KB',
@@ -123,6 +131,8 @@ class DatabaseSeeder extends Seeder
                 'tampil_pelanggan' => false,
                 'ditagihkan' => false,
                 'persen_potongan' => 50,
+                'persentase_teknisi' => 50,
+                'persentase_layanan' => 50,
             ],
         ];
 

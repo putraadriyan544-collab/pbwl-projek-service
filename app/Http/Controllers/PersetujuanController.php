@@ -46,12 +46,14 @@ class PersetujuanController extends Controller
         $validated = $request->validate([
             'keputusan' => ['required', 'in:setuju,tolak'],
             'cara' => ['nullable', 'in:pelanggan,diwakili_admin'],
+            'saluran_komunikasi' => ['nullable', 'in:telepon,whatsapp,langsung'],
             'catatan' => ['nullable', 'string', 'max:500'],
             'setuju_ku' => ['nullable', 'boolean'],
         ]);
 
         $cara = $request->user()->isAdmin() ? 'diwakili_admin' : 'pelanggan';
         $setujuKu = $request->boolean('setuju_ku', true);
+        $saluran = $request->input('saluran_komunikasi');
 
         $this->approvalService->prosesPersetujuan(
             $struk,
@@ -59,10 +61,11 @@ class PersetujuanController extends Controller
             $validated['keputusan'],
             $cara,
             $validated['catatan'] ?? null,
-            $setujuKu
+            $setujuKu,
+            $saluran
         );
 
-        $statusMsg = $validated['keputusan'] === 'setuju' ? 'disetujui' : 'ditolak';
+        $statusMsg = $validated['keputusan'] === 'setuju' ? 'disetujui' : 'dibatalkan / ditolak';
 
         return redirect()->route('struk.show', $struk)
             ->with('success', "Keputusan persetujuan berhasil disimpan ({$statusMsg}).");

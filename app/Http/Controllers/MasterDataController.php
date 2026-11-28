@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\UpdatePengaturanRequest;
 use App\Models\KategoriKerusakan;
 use App\Models\Pengaturan;
+use App\Models\PersentasePembagianJasa;
 use App\Models\TingkatKerumitan;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -67,21 +68,46 @@ class MasterDataController extends Controller
     {
         Gate::authorize('tentukan-golongan');
 
-        // Kode dan persen_potongan dikunci sesuai SOP (Bagian 10B)
-        $request->validate([
+        $rules = [
             'label' => ['required', 'string', 'max:150'],
             'deskripsi' => ['required', 'string', 'max:500'],
-        ], [
+        ];
+
+        // Label KR dan KB boleh diubah persentasenya (total harus 100%)
+        if (in_array($kategoriKerusakan->kode, ['KR', 'KB'], true)) {
+            $rules['persentase_teknisi'] = ['required', 'integer', 'min:0', 'max:100'];
+            $rules['persentase_layanan'] = ['required', 'integer', 'min:0', 'max:100'];
+        }
+
+        $request->validate($rules, [
             'required' => ':attribute wajib diisi.',
+            'integer' => ':attribute harus berupa angka bulat.',
+            'min' => ':attribute minimal :min%.',
+            'max' => ':attribute maksimal :max%.',
         ]);
 
-        $kategoriKerusakan->update([
+        $data = [
             'label' => $request->input('label'),
             'deskripsi' => $request->input('deskripsi'),
-        ]);
+        ];
+
+        if (in_array($kategoriKerusakan->kode, ['KR', 'KB'], true)) {
+            $tek = (int) $request->input('persentase_teknisi');
+            $lay = (int) $request->input('persentase_layanan');
+
+            if ($tek + $lay !== 100) {
+                return back()->withErrors(['persentase_teknisi' => 'Total persentase teknisi dan layanan harus tepat 100%.'])->withInput();
+            }
+
+            $data['persentase_teknisi'] = $tek;
+            $data['persentase_layanan'] = $lay;
+            $data['persen_potongan'] = $tek; // selaras dengan kolom lama
+        }
+
+        $kategoriKerusakan->update($data);
 
         return redirect()->route('master.kategori')
-            ->with('success', "Label dan deskripsi kategori kerusakan {$kategoriKerusakan->kode} berhasil diperbarui.");
+            ->with('success', "Label dan persentase kategori kerusakan {$kategoriKerusakan->kode} berhasil diperbarui.");
     }
 
     /**
@@ -112,5 +138,39 @@ class MasterDataController extends Controller
 
         return redirect()->route('master.pengaturan')
             ->with('success', 'Pengaturan sistem dan pembagian persentase berhasil diperbarui.');
+    }
+
+    /**
+     * Kelola Persentase Pembagian Jasa (Teknisi / Layanan)
+     */
+    public function pembagianJasaIndex(): View
+    {
+        Gate::authorize('kelola-akun');
+
+        $komisi = PersentasePembagianJasa::orderBy('id')->get();
+        $persenTeknisi = PersentasePembagianJasa::persenTeknisi();
+        $persenLayanan = PersentasePembagianJasa::persenLayanan();
+
+        return view('master.pembagian-jasa', compact('komisi', 'persenTeknisi', 'persenLayanan'));
+    }
+
+    public function pembagianJasaUpdate(Request $request): RedirectResponse
+    {
+        Gate::authorize('kelola-akun');
+
+        $request->validate([
+            'persen_teknisi' => ['required', 'integer', 'min:0', 'max:100'],
+            'persen_layanan' => ['required', 'integer', 'min:0', 'max:100'],
+        ]);
+
+        if ((int) $request->persen_teknisi + (int) $request->persen_layanan !== 100) {
+            return back()->withErrors(['persen_teknisi' => 'Total persentase teknisi dan layanan harus tepat 100%.'])->withInput();
+        }
+
+        PersentasePembagianJasa::where('nama_komisi', 'Teknisi')->update(['persentase' => (int) $request->persen_teknisi]);
+        PersentasePembagianJasa::where('nama_komisi', 'Layanan')->update(['persentase' => (int) $request->persen_layanan]);
+
+        return redirect()->route('master.pembagian_jasa')
+            ->with('success', 'Persentase pembagian jasa berhasil diperbarui.');
     }
 }

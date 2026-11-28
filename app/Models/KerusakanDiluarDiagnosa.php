@@ -26,13 +26,20 @@ class KerusakanDiluarDiagnosa extends Model
         'id_risiko',
         'dihapus_oleh',
         'alasan_hapus',
+        // Kolom agregat baru (algoritma v2) — dihitung otomatis dari baris penggunaan
+        'kerugian_teknisi',
+        'kerugian_layanan',
+        'tagihan_sparepart_ku',
     ];
 
     protected function casts(): array
     {
         return [
-            'persen_potongan' => 'integer',
-            'waktu_ditentukan' => 'datetime',
+            'persen_potongan'    => 'integer',
+            'waktu_ditentukan'   => 'datetime',
+            'kerugian_teknisi'   => 'integer',
+            'kerugian_layanan'   => 'integer',
+            'tagihan_sparepart_ku' => 'integer',
         ];
     }
 

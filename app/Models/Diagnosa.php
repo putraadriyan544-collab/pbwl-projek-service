@@ -15,12 +15,23 @@ class Diagnosa extends Model
         'hasil_diagnosa',
         'catatan_kondisi',
         'tanggal_diagnosa',
+        // Kolom baru algoritma v2
+        'wajib_dp',
+        'nominal_dp',
+        'tagihan_sparepart',
+        'keuntungan_sparepart',
+        'deskripsi_kerusakan',
+        'catatan_teknisi',
     ];
 
     protected function casts(): array
     {
         return [
-            'tanggal_diagnosa' => 'datetime',
+            'tanggal_diagnosa'    => 'datetime',
+            'wajib_dp'            => 'boolean',
+            'nominal_dp'          => 'integer',
+            'tagihan_sparepart'   => 'integer',
+            'keuntungan_sparepart'=> 'integer',
         ];
     }
 
@@ -32,5 +43,10 @@ class Diagnosa extends Model
     public function teknisi(): BelongsTo
     {
         return $this->belongsTo(Akun::class, 'id_teknisi');
+    }
+
+    public function sparepartDiagnosa(): \Illuminate\Database\Eloquent\Relations\HasMany
+    {
+        return $this->hasMany(SparepartDiagnosa::class, 'id_diagnosa');
     }
 }

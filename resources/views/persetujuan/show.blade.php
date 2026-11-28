@@ -81,38 +81,76 @@
 
     <!-- Form Keputusan Persetujuan -->
     @if($persetujuanAktif->keputusan === 'menunggu')
+    @php
+        $biayaDiagnosaBatal = (int) round(($struk->perkiraan_biaya * $struk->persen_biaya_diagnosa) / 100);
+    @endphp
     <form method="POST" action="{{ route('persetujuan.store', $struk) }}" class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
         @csrf
 
-        <h2 class="text-base font-bold text-gray-900 border-b border-gray-100 pb-2">Keputusan Persetujuan</h2>
+        <div class="flex items-center justify-between border-b border-gray-100 pb-2">
+            <h2 class="text-base font-bold text-gray-900">Keputusan Persetujuan</h2>
+            @if(auth()->user()->isAdmin())
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800">
+                Admin Mewakili Pelanggan
+            </span>
+            @else
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">
+                Persetujuan Pelanggan Mandiri
+            </span>
+            @endif
+        </div>
 
         @if(auth()->user()->isAdmin())
-        <div class="p-3 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-900 font-medium">
-            Sebagai Admin, Anda dapat memberikan keputusan <strong>Mewakili Pelanggan</strong> setelah melakukan konfirmasi via telepon atau WhatsApp.
+        <div class="p-3 bg-purple-50 border border-purple-200 rounded-lg text-xs text-purple-900 space-y-2">
+            <span class="font-bold block">Pencatatan Konfirmasi Mewakili Pelanggan (Bagian 7):</span>
+            <p>Admin dapat mewakili persetujuan setelah berkomunikasi langsung dengan pelanggan. Pilih saluran komunikasi:</p>
+            <div class="flex flex-wrap gap-4 pt-1">
+                <label class="flex items-center space-x-2 cursor-pointer font-medium text-gray-800">
+                    <input type="radio" name="saluran_komunikasi" value="whatsapp" checked class="text-purple-600 focus:ring-purple-500">
+                    <span>WhatsApp</span>
+                </label>
+                <label class="flex items-center space-x-2 cursor-pointer font-medium text-gray-800">
+                    <input type="radio" name="saluran_komunikasi" value="telepon" class="text-purple-600 focus:ring-purple-500">
+                    <span>Telepon Langsung</span>
+                </label>
+                <label class="flex items-center space-x-2 cursor-pointer font-medium text-gray-800">
+                    <input type="radio" name="saluran_komunikasi" value="langsung" class="text-purple-600 focus:ring-purple-500">
+                    <span>Tatap Muka di Toko</span>
+                </label>
+            </div>
+        </div>
+        @else
+        <!-- Informasi Pembatalan untuk Pelanggan -->
+        <div class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
+            <strong>Informasi Pembatalan:</strong> Anda berhak membatalkan perbaikan unit setelah memeriksa hasil diagnosa dan rincian biaya di atas. Sesuai kesepakatan awal, pembatalan service berat setelah diagnosa dikenakan biaya diagnosa <strong>{{ $struk->persen_biaya_diagnosa }}% (Rp{{ number_format($biayaDiagnosaBatal, 0, ',', '.') }})</strong>.
         </div>
         @endif
 
-        <div class="space-y-3">
-            <div class="grid grid-cols-2 gap-4">
-                <label class="border-2 border-emerald-500 bg-emerald-50 rounded-xl p-4 cursor-pointer flex items-center space-x-3">
+        <div class="space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <label class="border-2 border-emerald-500 bg-emerald-50 rounded-xl p-4 cursor-pointer flex items-center space-x-3 transition hover:shadow-sm">
                     <input type="radio" name="keputusan" value="setuju" checked class="text-emerald-600 focus:ring-emerald-500">
                     <div>
-                        <span class="block text-sm font-bold text-emerald-900">Setujui Perbaikan</span>
-                        <span class="block text-xs text-emerald-700">Lanjutkan pengerjaan unit service</span>
+                        <span class="block text-sm font-bold text-emerald-900">
+                            {{ auth()->user()->isAdmin() ? 'Setujui Perbaikan (Mewakili Pelanggan)' : 'Setujui Perbaikan' }}
+                        </span>
+                        <span class="block text-xs text-emerald-700 mt-0.5">Lanjutkan pengerjaan unit service sesuai estimasi</span>
                     </div>
                 </label>
 
-                <label class="border-2 border-gray-300 hover:border-red-400 rounded-xl p-4 cursor-pointer flex items-center space-x-3">
+                <label class="border-2 border-gray-300 hover:border-red-400 hover:bg-red-50 rounded-xl p-4 cursor-pointer flex items-center space-x-3 transition hover:shadow-sm">
                     <input type="radio" name="keputusan" value="tolak" class="text-red-600 focus:ring-red-500">
                     <div>
-                        <span class="block text-sm font-bold text-gray-900">Tolak Perbaikan</span>
-                        <span class="block text-xs text-gray-500">Batalkan pengerjaan service</span>
+                        <span class="block text-sm font-bold text-red-900">
+                            {{ auth()->user()->isAdmin() ? 'Batalkan Service (Pelanggan Menolak)' : 'Batalkan Service (Tolak Hasil Diagnosa)' }}
+                        </span>
+                        <span class="block text-xs text-red-700 mt-0.5">Batalkan perbaikan &amp; selesaikan struk dengan biaya diagnosa</span>
                     </div>
                 </label>
             </div>
 
             @if($persetujuanAktif->risikoUnit->count() > 0)
-            <div class="pt-2">
+            <div class="pt-1">
                 <label class="flex items-start space-x-2 cursor-pointer">
                     <input type="checkbox" name="setuju_ku" value="1" checked class="mt-0.5 rounded text-emerald-600 focus:ring-emerald-500">
                     <span class="text-xs text-gray-700">
@@ -124,14 +162,14 @@
 
             <div>
                 <label class="block text-sm font-medium text-gray-700 mb-1">Catatan Tambahan (Opsional)</label>
-                <textarea name="catatan" rows="2" placeholder="Catatan atau kesepakatan tambahan..."
+                <textarea name="catatan" rows="2" placeholder="Catatan hasil komunikasi atau alasan pembatalan..."
                     class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:ring-emerald-500 focus:border-emerald-500"></textarea>
             </div>
         </div>
 
         <div class="flex justify-end pt-3">
             <button type="submit" class="px-6 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-lg shadow-sm transition">
-                Kirim Keputusan Persetujuan
+                Simpan Keputusan Persetujuan
             </button>
         </div>
     </form>

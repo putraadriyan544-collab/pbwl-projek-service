@@ -8,13 +8,15 @@ use App\Models\Akun;
 use App\Models\Pengaturan;
 use App\Models\Struk;
 use App\Services\ReceiptService;
+use App\Services\ServiceCalculator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 
 class StrukController extends Controller
 {
     public function __construct(
-        protected ReceiptService $receiptService
+        protected ReceiptService $receiptService,
+        protected ServiceCalculator $calculator
     ) {}
 
     /**
@@ -132,9 +134,19 @@ class StrukController extends Controller
             'pembayaran',
             'penugasanTeknisi.teknisi',
             'riwayatAktivitas.akun',
+            'sparepartDiagnosa.sparepart',
+            'risikoUnit',
+            'hasilKeuangan',
+            'pembagianTeknisi.teknisi',
+            'kepastianSparepart.sparepart',
+            'kepastianSparepart.admin',
+            'penyesuaianTagihan',
+            'kerusakanDiluarDiagnosa.kategoriKerusakan',
         ]);
 
-        return view('struk.show', compact('struk'));
+        $kalkulasi = $this->calculator->calculateCompletion($struk);
+
+        return view('struk.show', compact('struk', 'kalkulasi'));
     }
 
     /**

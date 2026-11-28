@@ -59,6 +59,9 @@
                     @endif
 
                     @if(auth()->user()->isAdmin())
+                    <a href="{{ route('laporan.index') }}" class="px-3 py-2 rounded-md text-sm font-medium {{ request()->routeIs('laporan.*') ? 'text-emerald-700 bg-emerald-50' : 'text-gray-600 hover:text-gray-900 hover:bg-gray-100' }}">
+                        Laporan &amp; Grafik
+                    </a>
                     <a href="{{ route('struk.create') }}" class="px-3 py-2 rounded-md text-sm font-medium bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm">
                         + Terima Unit
                     </a>
@@ -128,6 +131,9 @@
             </a>
             @endif
             @if(auth()->user()->isAdmin())
+            <a href="{{ route('laporan.index') }}" class="block px-3 py-2 rounded-md text-base font-medium text-gray-700 hover:bg-gray-100">
+                Laporan &amp; Grafik
+            </a>
             <a href="{{ route('struk.create') }}" class="block px-3 py-2 rounded-md text-base font-medium text-emerald-700 font-semibold hover:bg-emerald-50">
                 + Terima Unit Baru
             </a>

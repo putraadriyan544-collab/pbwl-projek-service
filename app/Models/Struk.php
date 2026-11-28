@@ -36,6 +36,10 @@ class Struk extends Model
         'perkiraan_biaya',
         'wajib_dp',
         'nominal_dp_diminta',
+        // Kolom DP baru: salinan dari diagnosa saat pelanggan setuju
+        'nominal_dp',
+        // Uang yang diserahkan pelanggan saat penyerahan (untuk hitung kembalian)
+        'uang_dibayar',
         'persen_biaya_diagnosa',
         'diagnosa_bagian_teknisi',
         'jasa_bagian_teknisi',
@@ -48,6 +52,21 @@ class Struk extends Model
         'alasan_batal',
         'id_admin_penghapus',
         'alasan_hapus',
+        // Snapshot kolom — diisi saat tahapan = 'selesai'
+        'snap_nominal_tarif',
+        'snap_persentase_jasa',
+        'snap_persen_teknisi',
+        'snap_persen_layanan',
+        'snap_tagihan_sparepart',
+        'snap_tagihan_sparepart_ku',
+        'snap_nominal_jasa',
+        'snap_total_yang_harus_dibayar',
+        'snap_kerugian_teknisi',
+        'snap_kerugian_layanan',
+        'snap_pendapatan_teknisi',
+        'snap_pendapatan_layanan',
+        'snap_kembalian_pelanggan',
+        'dikunci_pada',
     ];
 
     protected static function booted(): void
@@ -62,21 +81,44 @@ class Struk extends Model
     protected function casts(): array
     {
         return [
-            'tarif' => 'integer',
-            'persentase_jasa' => 'integer',
-            'perkiraan_biaya' => 'integer',
-            'wajib_dp' => 'boolean',
-            'nominal_dp_diminta' => 'integer',
-            'persen_biaya_diagnosa' => 'integer',
+            'tarif'                   => 'integer',
+            'persentase_jasa'         => 'integer',
+            'perkiraan_biaya'         => 'integer',
+            'wajib_dp'                => 'boolean',
+            'nominal_dp_diminta'      => 'integer',
+            'nominal_dp'              => 'integer',
+            'uang_dibayar'            => 'integer',
+            'persen_biaya_diagnosa'   => 'integer',
             'diagnosa_bagian_teknisi' => 'integer',
-            'jasa_bagian_teknisi' => 'integer',
-            'lama_garansi_hari' => 'integer',
-            'tanggal_masuk' => 'datetime',
+            'jasa_bagian_teknisi'     => 'integer',
+            'lama_garansi_hari'       => 'integer',
+            'tanggal_masuk'           => 'datetime',
             'estimasi_tanggal_diagnosa' => 'date',
-            'tanggal_penyerahan' => 'datetime',
-            'tanggal_garansi_berakhir' => 'datetime',
-            'tanggal_selesai' => 'datetime',
+            'tanggal_penyerahan'      => 'datetime',
+            'tanggal_garansi_berakhir'=> 'datetime',
+            'tanggal_selesai'         => 'datetime',
+            'dikunci_pada'            => 'datetime',
+            // Snapshot casts
+            'snap_nominal_tarif'          => 'integer',
+            'snap_persentase_jasa'        => 'integer',
+            'snap_persen_teknisi'         => 'integer',
+            'snap_persen_layanan'         => 'integer',
+            'snap_tagihan_sparepart'      => 'integer',
+            'snap_tagihan_sparepart_ku'   => 'integer',
+            'snap_nominal_jasa'           => 'integer',
+            'snap_total_yang_harus_dibayar' => 'integer',
+            'snap_kerugian_teknisi'       => 'integer',
+            'snap_kerugian_layanan'       => 'integer',
+            'snap_pendapatan_teknisi'     => 'integer',
+            'snap_pendapatan_layanan'     => 'integer',
+            'snap_kembalian_pelanggan'    => 'integer',
         ];
+    }
+
+    /** Apakah struk ini sudah dikunci (selesai)? */
+    public function sudahDikunci(): bool
+    {
+        return $this->dikunci_pada !== null;
     }
 
     public function pelanggan(): BelongsTo
